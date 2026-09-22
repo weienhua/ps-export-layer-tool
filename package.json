@@ -14,6 +14,7 @@
     "clean": "rimraf dist installer",
     "verify:export": "node scripts/verify-export-alignment.js",
     "verify:text-alignment": "node scripts/verify-text-alignment.js",
+    "verify:macos-pkg": "bash scripts/verify-macos-pkg.sh",
     "package": "npm run build:jsx:prod && npm run build:panel:prod && node scripts/build-installer.js",
     "release": "node scripts/release.js"
   },

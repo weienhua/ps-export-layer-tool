@@ -23,7 +23,7 @@ Photoshop CEP 面板插件，用于快速导出 PS 文档中的图层资源。�
 - **面板 UI**：Vue 3 SFC + TypeScript，暗色主题，可折叠卡片
 - **调试面板**：内置通信日志查看器（实时显示 send/receive/error + 耗时）
 - **Toast 提示**：操作反馈动画提示
-- **自动化脚本**：安装/卸载/打包/发布（Windows 用 `pkg` 生成 exe；macOS 用自解压 `.sh` / `.command`）
+- **自动化脚本**：安装/卸载/打包/发布（Windows 用 `pkg` 生成 exe；macOS 用 Apple Installer `.pkg`）
 - **跨平台**：支持 Windows/macOS，兼容 PS 2019 (v20.0) 及以上
 
 ## 技术栈
@@ -81,9 +81,10 @@ Photoshop CEP 面板插件，用于快速导出 PS 文档中的图层资源。�
 ├── scripts/
 │   ├── install.js                # 自动安装脚本（Node；Windows exe 与开发环境共用）
 │   ├── uninstall.js              # 卸载脚本（Node）
-│   ├── build-installer.js        # 打包脚本（zip + Windows exe + macOS 自解压 shell）
-│   ├── templates/                # macOS 脚本模板（install.sh.template / uninstall.sh）
+│   ├── build-installer.js        # 打包脚本（zip + Windows exe + macOS .pkg）
+│   ├── templates/macos-pkg/      # macOS 安装包模板（distribution XML + pre/postinstall + 界面 HTML）
 │   ├── verify-export-alignment.js # 导出像素校验（画布尺寸 / 内容包围盒 / 四周留白）
+│   ├── verify-macos-pkg.sh       # macOS .pkg 结构 + 行为对齐校验
 │   └── release.js                # 发布脚本
 ├── webpack.config.js             # 面板 webpack 配置
 ├── webpack.config.jsx.js         # 宿主脚本 webpack 配置
@@ -97,23 +98,24 @@ Photoshop CEP 面板插件，用于快速导出 PS 文档中的图层资源。�
 下载安装程序，运行即可自动完成安装：
 
 - **Windows**: 下载 `com.ps.export.layer.tool-installer.exe`，双击运行
-- **macOS**（二选一）：
-  - 双击 `com.ps.export.layer.tool-installer.command`（Finder 双击，自动打开终端运行）
-  - 终端运行 `bash com.ps.export.layer.tool-installer.sh`（无需执行权限）
+- **macOS**: 下载 `com.ps.export.layer.tool-installer.pkg`，双击运行（Apple 安装器，只需一次系统授权）
 
 安装程序会自动：
-1. 检测已安装的 Photoshop 版本
-2. 复制插件文件（`CSXS/`、`dist/`、`doc/`）到 CEP 扩展目录
-3. 保留用户自定义预设（`dist/lib/presets/`）
-4. 开启调试模式（CSXS 6-12）
+1. 复制插件文件（`CSXS/`、`dist/`、`doc/`）到 CEP 扩展目录
+2. 保留用户自定义预设（`dist/lib/presets/`），覆盖安装不会丢失
+3. 开启调试模式（CSXS 6-12）
 
-> 提示：macOS 下载的脚本若被 Gatekeeper 拦截（提示"无法验证开发者"），可右键 → 打开运行一次，或先执行 `xattr -d com.apple.quarantine <文件名>` 清除隔离标记后重试。
+> Windows 安装程序还会检测已安装的 Photoshop 版本；macOS 安装包的版本要求写在安装器介绍页（PS 2019+ / CEP 9.0+），检测结果写入安装日志。
+
+> macOS 提示：安装包未签名（无 Apple 开发者证书）。若下载后被 Gatekeeper 拦截（提示"无法验证开发者"），可右键 → 打开，或先执行 `xattr -d com.apple.quarantine <文件名>` 再双击；也可终端执行 `installer -pkg <文件名> -target CurrentUserHomeDirectory`。
 
 **卸载方法**：
 - **Windows**: 双击运行 `com.ps.export.layer.tool-uninstaller.exe`
-- **macOS**: 双击 `com.ps.export.layer.tool-uninstaller.command`，或终端 `bash com.ps.export.layer.tool-uninstaller.sh`
+- **macOS**: 双击运行 `com.ps.export.layer.tool-uninstaller.pkg`
 
 卸载时会把用户预设备份到 `com.ps.export.layer.tool_user_files/`，下次安装自动恢复。
+
+> macOS 注意：安装包只装到**当前用户**目录（`~/Library/Application Support/Adobe/CEP/extensions/`）。若该路径是开发用的符号链接，安装时会先移除链接再写入真实文件（源目录不受影响）。
 
 ### 方式二：手动安装
 
@@ -215,7 +217,7 @@ defaults write com.adobe.CSXS.11 PlayerDebugMode 1   # PS 2022+
 | 面板白屏 | HTML/JS 加载失败 | 检查浏览器控制台错误信息 |
 | 宿主脚本不生效 | PS 缓存旧脚本 | 重启 Photoshop 或重新加载扩展 |
 | 修改代码后不更新 | 未重新构建 | 运行 `npm run build` 后重启 PS |
-| macOS 安装脚本双击无反应 / 提示"无法验证开发者" | 下载的脚本带 quarantine 隔离标记，且可能丢失执行位 | 右键 → 打开运行一次，或 `xattr -d com.apple.quarantine <文件名>`；也可终端 `bash com.ps.export.layer.tool-installer.sh`（不依赖执行位） |
+| macOS 安装包打不开 / 提示"无法验证开发者" | 产物未签名（无 Apple 开发者证书），下载后被 Gatekeeper 拦截 | 右键 → 打开，或 `xattr -d com.apple.quarantine <文件名>` 后双击；也可终端 `installer -pkg <文件名> -target CurrentUserHomeDirectory` |
 
 ## 发布新版本
 
@@ -230,7 +232,7 @@ npm run release 1.2.3   # 直接指定版本号
 
 命令会自动：
 1. 更新 `package.json` 版本号
-2. 构建项目并生成安装包（zip + Windows exe + macOS 自解压脚本）
+2. 构建项目并生成安装包（zip + Windows exe + macOS .pkg）
 3. 提交代码并创建 git tag
 4. 推送到 GitHub（触发 GitHub Actions 发布）
 
@@ -249,6 +251,8 @@ npm run dev:jsx            # 仅宿主 watch
 npm run clean              # 清理 dist 和 installer
 npm run package            # 生产模式构建 + 打包发布文件（zip + 安装程序）到 installer/
 npm run verify:export      # 导出像素校验（画布尺寸 / 内容包围盒 / 四周留白）
+npm run verify:text-alignment  # 文字导出对齐基准回归环
+npm run verify:macos-pkg   # macOS .pkg 结构与行为对齐校验（假 HOME 演练，不需要 root）
 ```
 
 ### 打包说明
@@ -260,14 +264,14 @@ npm run verify:export      # 导出像素校验（画布尺寸 / 内容包围盒
 | `com.ps.export.layer.tool-vX.X.X.zip` | 手动安装包 | 跨平台 |
 | `com.ps.export.layer.tool-installer.exe` | Windows 自动安装程序 | Windows |
 | `com.ps.export.layer.tool-uninstaller.exe` | Windows 卸载程序 | Windows |
-| `com.ps.export.layer.tool-installer.sh` / `.command` | macOS 自动安装脚本（自解压） | macOS |
-| `com.ps.export.layer.tool-uninstaller.sh` / `.command` | macOS 卸载脚本 | macOS |
+| `com.ps.export.layer.tool-installer.pkg` | macOS 自动安装包（Apple 安装器，用户域安装） | macOS |
+| `com.ps.export.layer.tool-uninstaller.pkg` | macOS 卸载包 | macOS |
 
 **打包方式**：
 - **Windows**：`pkg` 打包成独立 `.exe`，支持交叉编译（在 macOS/Linux 上也能生成）
-- **macOS**：自解压 shell 脚本（bash 头部 + `__PAYLOAD_BELOW__` 标记 + base64 插件数据），`.command` 供 Finder 双击、`.sh` 供终端运行；不使用 `pkg`（已停止维护、无 arm64 目标、未签名产物会被 Gatekeeper 拦截），需在 macOS 上打包
+- **macOS**：Apple Installer 安装包（`pkgbuild` + `productbuild`）——payload 装到当前用户目录 `~/Library/Application Support/Adobe/CEP/extensions/`，`preinstall`/`postinstall` 负责预设备份与恢复、文件属主纠正、开启 CEP 调试模式；卸载包是无 payload 组件（包 payload 只能新增/覆盖文件，删除动作由脚本执行）。双击即装、不需要终端也不需要执行权限；产物未签名（设置 `MACOS_INSTALLER_IDENTITY` 环境变量即可 `productsign`），需在 macOS 上打包
 
-两者生成的插件内容与 `.zip` 完全一致（`CSXS/` + `dist/` + `doc/`），均会保留用户自定义预设 `dist/lib/presets/`。
+各安装包生成的插件内容与 `.zip` 完全一致（`CSXS/` + `dist/` + `doc/`），均会保留用户自定义预设 `dist/lib/presets/`。
 
 ### 添加新功能
 

@@ -19,6 +19,7 @@ npm run clean              # rimraf dist installer
 npm run package            # 生产模式构建 + 打包发布文件（zip + 安装程序）到 installer/
 npm run verify:export      # 导出像素校验（画布尺寸 / 内容包围盒 / 四周留白）
 npm run verify:text-alignment  # 对齐基准回归环（--run / --run --matrix 四组合 / 直接分析导出目录）
+npm run verify:macos-pkg   # macOS .pkg 校验（结构断言 + 假 HOME 行为演练，不需要 root）
 ```
 
 ## 项目架构
@@ -158,7 +159,7 @@ $.HostScript = {
 | 共有字形（如「周」）落点不一致 | 水平基准 = 墨迹时每张各自居中，共有字形 x 会随墨迹宽变化；要共有字形同 x → 水平基准选「排印框」 |
 | 基线不齐（高矮不一的项错行） | 垂直基准 = 墨迹时各项墨迹各自居中；要同一行 → 垂直基准选「排印框」（整组常量位移） |
 | 字形偏右/贴边（数字、句点等） | `clampAnchorOffset` 把负的居中偏移钳到 0（已修为「统一轴仅在画布装不下内容时才钳制」）；可见墨迹比字宽宽时参考宽取 `max(字宽, 墨迹宽)` |
-| 面板保存的预设被构建覆盖 | `npm run build`/`package` 用 `src/lib/presets/default.json`（种子）覆盖 `dist/lib/presets/`，面板保存写的也是该文件（安装/升级路径安全：安装器整目录保留并备份恢复） |
+| 面板保存的预设被构建覆盖 | `npm run build`/`package` 用 `src/lib/presets/default.json`（种子）覆盖 `dist/lib/presets/`，面板保存写的也是该文件（安装/升级路径安全：Windows 安装程序与 macOS `.pkg` 的 pre/postinstall 都整目录保留并备份恢复） |
 
 ## 更多信息
 

@@ -73,11 +73,11 @@ Photoshop CEP 面板插件，用于快速导出 PS 文档中的图层资源。�
 │   ├── install.js             # 自动安装脚本（Node；Windows exe 与开发环境共用）
 │   ├── uninstall.js           # 卸载脚本（Node）
 │   ├── templates/
-│   │   ├── install.sh.template # macOS 自解压安装脚本模板（__VERSION__ + __PAYLOAD_BELOW__）
-│   │   └── uninstall.sh        # macOS 卸载脚本模板（纯脚本，无载荷）
-│   ├── build-installer.js     # 打包脚本（zip + Windows pkg exe + macOS 自解压 shell）
+│   │   └── macos-pkg/         # macOS 安装包模板（common.sh + pre/postinstall + distribution XML + 界面 HTML）
+│   ├── build-installer.js     # 打包脚本（zip + Windows pkg exe + macOS .pkg）
 │   ├── verify-export-alignment.js # 导出像素校验（零依赖 PNG 解码，输出画布尺寸/内容包围盒/四周留白）
 │   ├── verify-text-alignment.js   # 对齐基准回归环（驱动 PS 跑四组合，比较共有字形落点/内容居中）
+│   ├── verify-macos-pkg.sh    # macOS .pkg 校验（结构断言 + 假 HOME 行为演练，不需要 root）
 │   └── release.js             # 发布脚本
 ├── tsconfig.json              # 面板侧：target ES6，jsx: preserve，排除 src/jsx/
 ├── tsconfig.jsx.json          # 宿主侧：target ES3，types: [ps-extendscript-types]
@@ -100,6 +100,7 @@ npm run clean              # rimraf dist installer
 npm run package            # 生产模式构建 + 打包发布文件（zip + 安装程序）到 installer/
 npm run verify:export      # 导出像素校验（对目录/PNG 输出画布尺寸 + 内容包围盒 + 四周留白）
 npm run verify:text-alignment  # 对齐基准回归环（--run 跑默认组合、--run --matrix 跑四组合、也可直接分析导出目录）
+npm run verify:macos-pkg   # macOS .pkg 校验（结构断言 + 假 HOME 行为演练，不需要 root）
 ```
 
 ### 打包产物
@@ -108,19 +109,33 @@ npm run verify:text-alignment  # 对齐基准回归环（--run 跑默认组合�
 - `com.ps.export.layer.tool-vX.X.X.zip` — 跨平台手动安装包
 - `com.ps.export.layer.tool-installer.exe` — Windows 自动安装程序
 - `com.ps.export.layer.tool-uninstaller.exe` — Windows 卸载程序
-- `com.ps.export.layer.tool-installer.sh` / `.command` — macOS 自动安装脚本（自解压）
-- `com.ps.export.layer.tool-uninstaller.sh` / `.command` — macOS 卸载脚本
+- `com.ps.export.layer.tool-installer.pkg` — macOS 自动安装包（Apple 安装器，用户域安装）
+- `com.ps.export.layer.tool-uninstaller.pkg` — macOS 卸载包
 
 **Windows**：`pkg` 打包成独立 `.exe`，支持交叉编译（macOS/Linux 上也能生成）。
 
-**macOS**：自解压 shell 脚本 —— bash 头部 + `__PAYLOAD_BELOW__` 标记行 + base64(tar.gz) 插件数据，
-运行时 `awk` 定位标记 → `tail | base64 -d | tar xzf` 解到临时目录。`.command` 供 Finder 双击（打开终端执行），
-`.sh` 供终端运行（无需执行权限）。不使用 `pkg`：已停止维护、无 arm64 目标、未签名产物会被 Gatekeeper 拦截。
-模板在 `scripts/templates/`（`install.sh.template` / `uninstall.sh`），需在 macOS 上打包。
+**macOS**：Apple Installer 安装包（`pkgbuild` + `productbuild`），只在 macOS 上打包：
+- **安装包** = payload（`CSXS/`+`dist/`+`doc/`，以家目录相对路径写入 `Library/Application Support/Adobe/CEP/extensions/…`）
+  + `preinstall`/`postinstall`。distribution 的 `<domains>` **只开 `enable_currentUserHome`**
+  （实测 `installer -dominfo` = `CurrentUserHomeDirectory`），因此装到 `~/Library/…` 且**文件属主是当前用户**
+  —— 这是硬约束：面板要写 `dist/lib/presets/default.json`，装到系统域 `/Library` 会因 root 属主失败
+- **卸载包** = `pkgbuild --nopayload` + `postinstall`：**`pkg` 的 payload 只能新增/覆盖文件、无法删除文件**，
+  删除动作必须由脚本执行，因此 macOS 需要两个包（对应 Windows 的 installer/uninstaller 两个 exe）
+- **界面**：用 `<welcome>`（**不是** `<readme>`，readme 会额外带「打印/存储」按钮）+ `<conclusion>`；
+  `<options … rootVolumeOnly="true" require-scripts="true" customize="never"/>` 去掉「更改安装位置」入口、
+  保证脚本必须执行；Installer 自带的「安装」按钮与步骤名是系统本地化字符串，distribution XML 改不了
+- **模板**：`scripts/templates/macos-pkg/`（`common.sh` 由构建脚本**内联**进三个脚本的占位行，
+  避免逻辑分叉；渲染必须用函数式 replace，因为 `common.sh` 里有 `$1` 会被当成替换模式）
+- **签名**：只有设置 `MACOS_INSTALLER_IDENTITY` 才 `productsign`，默认未签名（Gatekeeper 拦截属预期）
+- **易踩的坑**：XML 注释里不能出现连续两个连字符（写 `--nopayload` 会让 productbuild 直接拒绝）；
+  `pkgbuild --scripts` 目录里除脚本外不能有其它文件
 
-**安装逻辑等价性（重要）**：macOS shell 脚本与 `scripts/install.js` 的 macOS 分支行为一致 ——
-复制 `CSXS/`+`dist/`+`doc/`、保留用户预设 `dist/lib/presets/`、卸载备份目录
-`${EXTENSION_ID}_user_files/presets/` 跨平台互通、符号链接只删链接、开启 CSXS 6-12 调试模式。
+**安装逻辑等价性（重要）**：macOS `.pkg` 脚本（`scripts/templates/macos-pkg/common.sh`）与原 shell 安装器、
+以及 `scripts/install.js` 的 macOS 分支行为一致 ——
+复制 `CSXS/`+`dist/`+`doc/`、保留用户预设 `dist/lib/presets/`（preinstall 备份 → postinstall 恢复）、
+卸载备份目录 `${EXTENSION_ID}_user_files/presets/` 跨平台互通、符号链接只删链接、开启 CSXS 6-12 调试模式、
+root 安装时 `chown` 纠正属主（`defaults` 必须 `sudo -u "$user"`，否则写进 `/var/root`）。
+回归用 `npm run verify:macos-pkg`（结构断言 + 假 HOME 行为演练，不需要 root）。
 与参考项目 `ps-layer-tool` 的关键差异：**不**在"用户原先无预设"时删除安装包内置的
 `dist/lib/presets/default.json`（22 个内置预设）——面板首次加载内置预设依赖该文件。
 
@@ -415,7 +430,7 @@ vendored 自 [photoshop-script-api](https://github.com/emptykid/photoshop-script
 - 预设存储完整配置（items〔含 unifyWidth/unifyHeight〕 + prefix + format + anchor + alignModeX/alignModeY + paddingW/H + paddingTop/Right/Bottom/Left）
 - 数据存储：`dist/lib/presets/default.json` + localStorage `exportLayerTool.presets.v1`
 - 面板设置统一存储：`exportLayerTool.settings.v1`
-- ⚠️ **该 json 同时是「内置预设种子」（`src/lib/presets/default.json`，构建时由 CopyPlugin 复制到 `dist/lib/presets/`）与「面板保存预设的落盘文件」**：`npm run build` / `npm run package` 会用种子**覆盖**面板保存的内容（安装/升级路径不受影响：`scripts/install.js`/`uninstall.js` 与 macOS 自解压脚本都整目录保留并备份恢复 `dist/lib/presets/`）。要彻底分开可把面板写盘目标改为 `dist/lib/presets/user.json`，读取顺序改为 `user.json → default.json → localStorage`（**未实施**）
+- ⚠️ **该 json 同时是「内置预设种子」（`src/lib/presets/default.json`，构建时由 CopyPlugin 复制到 `dist/lib/presets/`）与「面板保存预设的落盘文件」**：`npm run build` / `npm run package` 会用种子**覆盖**面板保存的内容（安装/升级路径不受影响：`scripts/install.js`/`uninstall.js` 与 macOS `.pkg` 的 preinstall/postinstall 都整目录保留并备份恢复 `dist/lib/presets/`）。要彻底分开可把面板写盘目标改为 `dist/lib/presets/user.json`，读取顺序改为 `user.json → default.json → localStorage`（**未实施**）
 
 **子组件**：
 - **ExportPresetList**：预设卡片列表（拖拽排序 + hover 预览 + 预览开关；预览含「分轴: N 项裁剪宽，M 项裁剪高」摘要）
@@ -568,7 +583,7 @@ Set-ItemProperty -Path "HKCU:\Software\Adobe\CSXS.12" -Name "PlayerDebugMode" -V
 | 同一批素材里共有字形（如「周」）落点不一致 | 水平基准 = 墨迹时每张各自居中，共有字形 x 必然随墨迹宽变化 | 把**水平基准**切成「排印框」（等字宽素材共有字形同 x）；默认的混合已经是「横墨迹·竖排印框」 |
 | 同一批素材基线不齐（高矮不一的项错行） | 垂直基准 = 墨迹时各项墨迹各自居中 | 把**垂直基准**切成「排印框」（整组常量位移，基线一致） |
 | 数字/句点等字形偏右、贴边 | ① 可见墨迹比字宽宽（图层效果 / 负字距）时，排印框按窄盒居中 → 已改为参考宽 `max(字宽, 墨迹宽)`；② `clampAnchorOffset` 把**负的居中偏移**钳到 0、内容钉在左边 → 已改为「统一轴仅在画布装不下内容时才钳制」 | 已修复（真实素材实测：月 11/3→7/7、日 23/5→13/15） |
-| 面板保存的预设被构建覆盖 | `npm run build` / `npm run package` 会用 `src/lib/presets/default.json`（种子）覆盖 `dist/lib/presets/`，而面板保存写的也是同一文件 | 安装/升级路径安全（安装器整目录保留并备份恢复）；开发构建会覆盖，可改为 `user.json` 分离（未实施，见「对齐基准」节的说明） |
+| 面板保存的预设被构建覆盖 | `npm run build` / `npm run package` 会用 `src/lib/presets/default.json`（种子）覆盖 `dist/lib/presets/`，而面板保存写的也是同一文件 | 安装/升级路径安全（Windows 安装程序与 macOS `.pkg` 脚本都整目录保留并备份恢复）；开发构建会覆盖，可改为 `user.json` 分离（未实施，见「对齐基准」节的说明） |
 
 ## 会话交接约定
 

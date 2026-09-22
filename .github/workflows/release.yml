@@ -99,10 +99,8 @@ jobs:
         run: |
           gh release upload ${{ github.ref_name }} \
             macos/com.ps.export.layer.tool-*.zip \
-            macos/com.ps.export.layer.tool-installer.sh \
-            macos/com.ps.export.layer.tool-installer.command \
-            macos/com.ps.export.layer.tool-uninstaller.sh \
-            macos/com.ps.export.layer.tool-uninstaller.command \
+            macos/com.ps.export.layer.tool-installer.pkg \
+            macos/com.ps.export.layer.tool-uninstaller.pkg \
             --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

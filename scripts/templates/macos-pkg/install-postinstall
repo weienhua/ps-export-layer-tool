@@ -1,0 +1,45 @@
+#!/bin/bash
+# ============================================================
+#  PS 图层导出工具 — macOS 安装包 postinstall
+#
+#  职责（对齐原 install.sh 的恢复预设 / 调试模式 / 完成提示段）:
+#    1. 恢复 preinstall（或上一次卸载）备份的用户预设
+#    2. 纠正文件属主（root 安装场景），保证面板能写预设
+#    3. 开启 CEP 调试模式 CSXS 6-12
+#    4. 校验内置预设种子就位
+#
+#  注意: 不删除安装包自带的 dist/lib/presets/default.json ——
+#        全新安装依赖它提供 22 个内置预设，用户预设已在上面恢复时覆盖。
+#  退出码: 非 0 → Installer 报「安装失败」
+# ============================================================
+
+set -u
+
+# __COMMON__
+
+info "$APP_NAME 安装收尾（版本 __VERSION__）"
+
+if ! resolve_target_home; then
+  err "无法确定安装目标用户目录，预设恢复与调试模式开启已跳过。"
+  exit 1
+fi
+
+if ! restore_presets; then
+  err "用户预设恢复失败，安装已中止。备份保留在: $BACKUP_DIR/presets"
+  exit 1
+fi
+
+chown_user "$TARGET_DIR"
+
+enable_cep_debug_mode
+
+# 内置预设种子（22 个）必须随包安装，面板首次加载依赖它
+_seed="$TARGET_DIR/dist/lib/presets/default.json"
+if [ -f "$_seed" ]; then
+  info "内置预设种子已就位: dist/lib/presets/default.json"
+else
+  warn "未找到内置预设种子 dist/lib/presets/default.json，面板首次加载可能没有内置预设"
+fi
+
+ok "$APP_NAME __VERSION__ 安装完成"
+exit 0
