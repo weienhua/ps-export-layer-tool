@@ -412,7 +412,7 @@ onUnmounted(() => {
 .rows-label { font-size: 11px; color: var(--text-muted); }
 
 .rows-input {
-  width: 36px;
+  width: 52px;
   padding: 2px 4px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -489,7 +489,7 @@ onUnmounted(() => {
 .cs-col-detect { width: 48px; color: var(--text-muted); text-align: center; flex-shrink: 0; }
 .cs-col-pad { display: flex; align-items: center; margin-left: 12px; margin-right: 12px; }
 .cs-col-manual { display: flex; align-items: center; flex: 1; }
-.cs-input { width: 44px; background: var(--bg-main); color: var(--text-main); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; font-size: 11px; text-align: center; }
+.cs-input { width: 64px; background: var(--bg-main); color: var(--text-main); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; font-size: 11px; text-align: center; }
 .cs-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(58,141,255,0.25); }
 .cs-unit { color: var(--text-muted); font-size: 10px; margin-left: 4px; }
 .canvas-bottom-row { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
