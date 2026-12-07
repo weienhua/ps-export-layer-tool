@@ -37,7 +37,7 @@
               :class="{ 'row-duplicate': duplicateNames.has(getEffectiveFileName(l)) }"
             >
               <td class="col-num">{{ i + 1 }}</td>
-              <td class="col-name">{{ l.layerName }}</td>
+              <td class="col-name" :title="l.layerName">{{ l.layerName }}</td>
               <td class="col-type">{{ l.kindName }}</td>
               <td class="col-size">{{ l.width }} × {{ l.height }} px</td>
               <td class="col-filename">
@@ -46,7 +46,8 @@
                   v-model="l.exportFileName"
                   class="filename-input"
                   :class="{ 'input-duplicate': duplicateNames.has(getEffectiveFileName(l)) }"
-                  :title="l.exportFileName"
+                  :placeholder="l.layerName"
+                  :title="getEffectiveFileName(l)"
                 />
               </td>
             </tr>
@@ -206,7 +207,7 @@ async function detectLayers() {
     var oldMap = new Map<number, string>();
     for (var i = 0; i < selectedLayers.value.length; i++) {
       var oldLayer = selectedLayers.value[i];
-      // 仅当用户修改过文件名时才保留（与图层名不同）
+      // 仅当用户编辑过且值不等于图层名时才保留（空字符串也算编辑态）
       if (oldLayer.exportFileName !== oldLayer.layerName) {
         oldMap.set(oldLayer.layerId, oldLayer.exportFileName);
       }
@@ -215,7 +216,7 @@ async function detectLayers() {
     var newLayers: FreeExportLayerInfo[] = [];
     for (var j = 0; j < result.data.layers.length; j++) {
       var l = result.data.layers[j];
-      // 用 has 判断「用户是否编辑过」：空字符串也是有效编辑态（正在清空重输），
+      // 用 has 判断「已编辑且值不等于图层名」：空字符串也是有效编辑态（正在清空重输），
       // 不能回退成图层名，否则轮询会把用户刚删空/刚输入的框冲掉
       var fileName = oldMap.has(l.layerId) ? (oldMap.get(l.layerId) as string) : l.layerName;
       newLayers.push({
@@ -377,19 +378,6 @@ onUnmounted(() => {
 
 .rows-label { font-size: 11px; color: var(--text-muted); }
 
-.rows-input {
-  width: 52px;
-  padding: 2px 4px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg-input);
-  color: var(--text-main);
-  font-size: 11px;
-  text-align: center;
-}
-
-.rows-input:focus { outline: none; border-color: var(--primary); }
-
 .layers-table-wrap {
   overflow-y: auto;
   border: 1px solid var(--border);
@@ -425,8 +413,10 @@ onUnmounted(() => {
 .col-size { width: 88px; color: var(--text-secondary); font-size: 11px; text-align: right; padding-right: 8px !important; }
 .col-filename { width: 40%; min-width: 96px; }
 
-/* 窄面板（CEP 默认 300px）：隐藏类型列，把宽度让给可编辑的文件名 */
-@media (max-width: 380px) {
+/* 窄面板：隐藏类型列，把宽度让给可编辑的文件名。
+   断点取 450px：沿用 380px 时 381~450px 会恢复类型列并把文件名挤到 ~74px（issue #3），
+   放宽后该区间保留可用宽度 */
+@media (max-width: 450px) {
   .col-type { display: none; }
   .col-name { width: 26%; }
   .col-size { width: 72px; }
@@ -436,6 +426,8 @@ onUnmounted(() => {
 /* 文件名输入框 */
 .filename-input {
   width: 100%;
+  /* 表格单元格 min-width 不生效，用输入框自身兜底极小面板（<300px） */
+  min-width: 64px;
   padding: 3px 6px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -443,6 +435,11 @@ onUnmounted(() => {
   color: var(--text-main);
   font-size: 11px;
   box-sizing: border-box;
+}
+
+.filename-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.75;
 }
 
 .filename-input:focus {
@@ -483,8 +480,6 @@ onUnmounted(() => {
 .canvas-size-header { padding: 5px 10px; font-size: 10px; color: var(--text-muted); background: rgba(0,0,0,0.15); }
 .cs-col-label { width: 32px; color: var(--text-secondary); flex-shrink: 0; }
 .cs-col-pad { display: flex; align-items: center; margin-left: 12px; margin-right: 12px; }
-.cs-input { width: 64px; background: var(--bg-main); color: var(--text-main); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; font-size: 11px; text-align: center; }
-.cs-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(58,141,255,0.25); }
 .cs-unit { color: var(--text-muted); font-size: 10px; margin-left: 4px; }
 
 /* 通用配置 */

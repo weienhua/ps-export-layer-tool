@@ -201,6 +201,33 @@ textarea {
   margin-top: 12px;
 }
 
+/* 数字输入框（行数 / 画布延长 / 对齐边距）：三个 Tab 共用 */
+.rows-input {
+  width: 52px;
+  padding: 2px 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--text-main);
+  font-size: 11px;
+  text-align: center;
+}
+
+.rows-input:focus { outline: none; border-color: var(--primary); }
+
+.cs-input {
+  width: 64px;
+  background: var(--bg-main);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-size: 11px;
+  text-align: center;
+}
+
+.cs-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(58,141,255,0.25); }
+
 .actions {
   flex-direction: row;
   justify-content: flex-end;
