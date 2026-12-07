@@ -215,10 +215,9 @@ async function detectLayers() {
     var newLayers: FreeExportLayerInfo[] = [];
     for (var j = 0; j < result.data.layers.length; j++) {
       var l = result.data.layers[j];
-      var fileName = oldMap.get(l.layerId);
-      if (!fileName) {
-        fileName = l.layerName;
-      }
+      // 用 has 判断「用户是否编辑过」：空字符串也是有效编辑态（正在清空重输），
+      // 不能回退成图层名，否则轮询会把用户刚删空/刚输入的框冲掉
+      var fileName = oldMap.has(l.layerId) ? (oldMap.get(l.layerId) as string) : l.layerName;
       newLayers.push({
         layerId: l.layerId,
         layerName: l.layerName,
@@ -379,7 +378,7 @@ onUnmounted(() => {
 .rows-label { font-size: 11px; color: var(--text-muted); }
 
 .rows-input {
-  width: 36px;
+  width: 52px;
   padding: 2px 4px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -399,6 +398,7 @@ onUnmounted(() => {
 
 .layers-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 12px;
 }
@@ -419,11 +419,19 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--border-hairline, #3a3a3a);
 }
 
-.col-num { width: 28px; text-align: center; color: var(--text-muted); font-size: 10px; }
-.col-name { }
-.col-type { width: 72px; color: var(--text-muted); font-size: 11px; }
-.col-size { width: 96px; color: var(--text-secondary); font-size: 11px; text-align: right; padding-right: 8px !important; }
-.col-filename { }
+.col-num { width: 26px; text-align: center; color: var(--text-muted); font-size: 10px; }
+.col-name { width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col-type { width: 64px; color: var(--text-muted); font-size: 11px; }
+.col-size { width: 88px; color: var(--text-secondary); font-size: 11px; text-align: right; padding-right: 8px !important; }
+.col-filename { width: 40%; min-width: 96px; }
+
+/* 窄面板（CEP 默认 300px）：隐藏类型列，把宽度让给可编辑的文件名 */
+@media (max-width: 380px) {
+  .col-type { display: none; }
+  .col-name { width: 26%; }
+  .col-size { width: 72px; }
+  .col-filename { width: auto; min-width: 0; }
+}
 
 /* 文件名输入框 */
 .filename-input {
@@ -475,7 +483,7 @@ onUnmounted(() => {
 .canvas-size-header { padding: 5px 10px; font-size: 10px; color: var(--text-muted); background: rgba(0,0,0,0.15); }
 .cs-col-label { width: 32px; color: var(--text-secondary); flex-shrink: 0; }
 .cs-col-pad { display: flex; align-items: center; margin-left: 12px; margin-right: 12px; }
-.cs-input { width: 44px; background: var(--bg-main); color: var(--text-main); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; font-size: 11px; text-align: center; }
+.cs-input { width: 64px; background: var(--bg-main); color: var(--text-main); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; font-size: 11px; text-align: center; }
 .cs-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(58,141,255,0.25); }
 .cs-unit { color: var(--text-muted); font-size: 10px; margin-left: 4px; }
 
