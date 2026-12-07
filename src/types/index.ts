@@ -161,6 +161,8 @@ export interface BatchExportConfig {
   alignModeY?: AlignMode;
   /** 兼容旧数据（单开关时期）：仅读取 */
   alignMode?: AlignMode;
+  /** PhotoCraft：指定文本模板图层 id（PS 版忽略） */
+  sourceLayerId?: number;
 }
 
 /**
@@ -203,6 +205,8 @@ export interface LayerInfo {
   kindName: string;
   width: number;
   height: number;
+  /** 当前是否选中（PhotoCraft 桌面选区映射；未连接时为 undefined，按全选处理） */
+  selected?: boolean;
 }
 
 /**
@@ -211,6 +215,8 @@ export interface LayerInfo {
 export interface SelectedLayersInfo {
   layers: LayerInfo[];
   totalCount: number;
+  /** 选区来源：desktop = PhotoCraft 当前选区；none = 默认全选 */
+  selectionSource?: string;
 }
 
 /**
@@ -228,6 +234,8 @@ export interface BatchExportLayersConfig {
   anchor: AnchorType;
   outputDir: string;
   reversed: boolean;
+  /** 仅导出这些图层（空 = 全部可导出图层） */
+  layerIds?: number[];
   /** 对齐边距：上 */
   paddingTop?: number;
   /** 对齐边距：右 */

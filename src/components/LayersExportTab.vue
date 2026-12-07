@@ -9,7 +9,7 @@
     <SectionCollapsible sectionKey="layers-list" title="选中图层" :defaultExpanded="true">
       <div v-if="selectedLayers.length > 0">
         <div class="layers-toolbar">
-          <span class="layers-count">共 {{ selectedLayers.length }} 个图层</span>
+          <span class="layers-count">共 {{ selectedLayers.length }} 个图层（勾选 {{ checkedLayers.length }}）</span>
           <div class="layers-toolbar-actions">
             <span class="rows-label">行数</span>
             <input type="number" v-model="tableRows" min="2" max="30" class="rows-input" title="表格行数" />
@@ -22,6 +22,7 @@
         <table class="layers-table">
           <thead>
             <tr>
+              <th class="col-check"><input type="checkbox" :checked="allChecked" @change="toggleAll" title="全选" /></th>
               <th class="col-num">#</th>
               <th class="col-name">图层名</th>
               <th class="col-type">类型</th>
@@ -30,6 +31,7 @@
           </thead>
           <tbody>
             <tr v-for="(l, i) in displayedLayers" :key="l.layerId">
+              <td class="col-check"><input type="checkbox" :checked="isChecked(l.layerId)" @change="setChecked(l.layerId, ($event.target as HTMLInputElement).checked)" /></td>
               <td class="col-num">{{ i + 1 }}</td>
               <td class="col-name">{{ l.layerName }}</td>
               <td class="col-type">{{ l.kindName }}</td>
@@ -97,7 +99,7 @@
           <span class="anchor-label">对齐</span>
           <AnchorGrid v-model="anchor" />
         </div>
-        <button v-if="sizeMode === 'auto'" class="btn btn-sm" @click="detectSize" :disabled="selectedLayers.length === 0 || isMeasuring">
+        <button v-if="sizeMode === 'auto'" class="btn btn-sm" @click="detectSize" :disabled="checkedLayers.length === 0 || isMeasuring">
           {{ isMeasuring ? '检测中...' : '检测尺寸' }}
         </button>
       </div>
@@ -148,7 +150,7 @@
           <span class="progress-icon">⏳</span>
           <span class="progress-text">正在导出，请稍候...</span>
         </div>
-        <button class="btn btn-primary" @click="startExport" :disabled="isExporting || selectedLayers.length === 0">
+        <button class="btn btn-primary" @click="startExport" :disabled="isExporting || checkedLayers.length === 0">
           {{ isExporting ? '导出中...' : '开始导出' }}
         </button>
       </div>
@@ -191,6 +193,8 @@ import type { AnchorType, ExportFormat, SizeMode, LayerInfo, BatchExportLayersCo
 const showToast = inject<(msg: string, isError?: boolean) => void>("showToast", function () {});
 
 const selectedLayers = ref<LayerInfo[]>([]);
+const checkedMap = ref<Record<number, boolean>>({});
+let selectionSig = "";
 const detectError = ref("");
 const prefix = ref("");
 const startIndex = ref(0);
@@ -223,11 +227,26 @@ const displayedLayers = computed(() => {
   return [...selectedLayers.value].reverse();
 });
 
+function isChecked(layerId: number): boolean {
+  return checkedMap.value[layerId] !== false;
+}
+function setChecked(layerId: number, value: boolean) {
+  checkedMap.value = { ...checkedMap.value, [layerId]: value };
+}
+const checkedLayers = computed(() => selectedLayers.value.filter(function (l) { return isChecked(l.layerId); }));
+const allChecked = computed(() => selectedLayers.value.length > 0 && selectedLayers.value.every(function (l) { return isChecked(l.layerId); }));
+function toggleAll(e: Event) {
+  var value = (e.target as HTMLInputElement).checked;
+  var map = { ...checkedMap.value };
+  for (var i = 0; i < selectedLayers.value.length; i++) map[selectedLayers.value[i].layerId] = value;
+  checkedMap.value = map;
+}
+
 // 文件名预览（sanitize prefix）
 const filenamePreview = computed(() => {
-  if (selectedLayers.value.length === 0) return "-";
+  if (checkedLayers.value.length === 0) return "-";
   var safePrefix = sanitizeFilename(prefix.value);
-  var total = selectedLayers.value.length;
+  var total = checkedLayers.value.length;
   var lastNum = startIndex.value + total - 1;
   var padLen = String(lastNum).length;
   var first = String(startIndex.value).padStart(padLen, "0");
@@ -252,6 +271,20 @@ async function detectLayers() {
   if (result.success && result.data) {
     detectError.value = "";
     selectedLayers.value = result.data.layers;
+    var data = result.data;
+    var map = { ...checkedMap.value };
+    if (data.selectionSource === "desktop") {
+      var sig = data.layers.map(function (l) { return l.layerId + ":" + (l.selected !== false ? 1 : 0); }).join("|");
+      if (sig !== selectionSig) {
+        selectionSig = sig;
+        for (var i = 0; i < data.layers.length; i++) map[data.layers[i].layerId] = data.layers[i].selected !== false;
+      }
+    } else {
+      for (var j = 0; j < data.layers.length; j++) {
+        if (map[data.layers[j].layerId] === undefined) map[data.layers[j].layerId] = true;
+      }
+    }
+    checkedMap.value = map;
     if (!polling) startPolling();
   } else if (result.noDocument) {
     detectError.value = "未打开文档";
@@ -283,10 +316,10 @@ function stopPolling() {
 
 // 检测尺寸
 async function detectSize() {
-  if (selectedLayers.value.length === 0) return;
+  if (checkedLayers.value.length === 0) { showToast("请至少勾选一个图层", true); return; }
   isMeasuring.value = true;
   try {
-    var result = await psBridge.measureLayers();
+    var result = await psBridge.measureLayers(checkedLayers.value.map(function (l) { return l.layerId; }));
     if (result.success && result.data) {
       detectedMaxW.value = result.data.maxWidth;
       detectedMaxH.value = result.data.maxHeight;
@@ -322,7 +355,7 @@ async function selectFolder() {
 // 开始导出
 async function startExport() {
   if (isExporting.value) return;
-  if (selectedLayers.value.length === 0) { showToast("请先在 PS 中选中多个图层", true); return; }
+  if (checkedLayers.value.length === 0) { showToast("请至少勾选一个图层", true); return; }
   if (!outputDir.value.trim()) { showToast("请选择导出目录", true); return; }
   if (sizeMode.value === "manual" && (exportWidth.value <= 0 || exportHeight.value <= 0)) {
     showToast("请输入有效的画布尺寸", true); return;
@@ -346,6 +379,7 @@ async function startExport() {
       anchor: anchor.value,
       outputDir: outputDir.value,
       reversed: reversed.value,
+      layerIds: checkedLayers.value.map(function (l) { return l.layerId; }),
     };
     var result = await psBridge.batchExportLayers(config);
     if (result.success && result.data) {
@@ -453,6 +487,8 @@ onUnmounted(() => {
 }
 
 .col-num { width: 28px; text-align: center; color: var(--text-muted); font-size: 10px; }
+.col-check { width: 26px; text-align: center; }
+.col-check input[type="checkbox"] { margin: 0; vertical-align: middle; cursor: pointer; }
 .col-name { }
 .col-type { width: 72px; color: var(--text-muted); font-size: 11px; }
 .col-size { width: 96px; color: var(--text-secondary); font-size: 11px; text-align: right; padding-right: 8px !important; }

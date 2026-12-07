@@ -10,7 +10,7 @@
       <!-- 图层表格 -->
       <div v-if="selectedLayers.length > 0">
         <div class="layers-toolbar">
-          <span class="layers-count">共 {{ selectedLayers.length }} 个图层</span>
+          <span class="layers-count">共 {{ selectedLayers.length }} 个图层（勾选 {{ checkedLayers.length }}）</span>
           <div class="layers-toolbar-actions">
             <span class="rows-label">行数</span>
             <input type="number" v-model="tableRows" min="2" max="30" class="rows-input" title="表格行数" />
@@ -23,6 +23,7 @@
         <table class="layers-table">
           <thead>
             <tr>
+              <th class="col-check"><input type="checkbox" :checked="allChecked" @change="toggleAll" title="全选" /></th>
               <th class="col-num">#</th>
               <th class="col-name">图层名</th>
               <th class="col-type">类型</th>
@@ -36,6 +37,7 @@
               :key="l.layerId"
               :class="{ 'row-duplicate': duplicateNames.has(getEffectiveFileName(l)) }"
             >
+              <td class="col-check"><input type="checkbox" :checked="isChecked(l.layerId)" @change="setChecked(l.layerId, ($event.target as HTMLInputElement).checked)" /></td>
               <td class="col-num">{{ i + 1 }}</td>
               <td class="col-name">{{ l.layerName }}</td>
               <td class="col-type">{{ l.kindName }}</td>
@@ -151,6 +153,8 @@ import type { ExportFormat, FreeExportLayerInfo, FreeExportConfig, FreeExportRes
 const showToast = inject<(msg: string, isError?: boolean) => void>("showToast", function () {});
 
 const selectedLayers = ref<FreeExportLayerInfo[]>([]);
+const checkedMap = ref<Record<number, boolean>>({});
+let selectionSig = "";
 const detectError = ref("");
 const format = ref<ExportFormat>("png");
 const reversed = ref(getSetting("freeReversed", false));
@@ -179,11 +183,26 @@ function getEffectiveFileName(layer: FreeExportLayerInfo): string {
   return layer.exportFileName.trim() || layer.layerName;
 }
 
+function isChecked(layerId: number): boolean {
+  return checkedMap.value[layerId] !== false;
+}
+function setChecked(layerId: number, value: boolean) {
+  checkedMap.value = { ...checkedMap.value, [layerId]: value };
+}
+const checkedLayers = computed(() => selectedLayers.value.filter(function (l) { return isChecked(l.layerId); }));
+const allChecked = computed(() => selectedLayers.value.length > 0 && selectedLayers.value.every(function (l) { return isChecked(l.layerId); }));
+function toggleAll(e: Event) {
+  var value = (e.target as HTMLInputElement).checked;
+  var map = { ...checkedMap.value };
+  for (var i = 0; i < selectedLayers.value.length; i++) map[selectedLayers.value[i].layerId] = value;
+  checkedMap.value = map;
+}
+
 /**
  * 检测重复文件名
  */
 const duplicateNames = computed(() => {
-  var names = selectedLayers.value.map(function (l) { return getEffectiveFileName(l); });
+  var names = checkedLayers.value.map(function (l) { return getEffectiveFileName(l); });
   var seen = new Set<string>();
   var dupes = new Set<string>();
   for (var i = 0; i < names.length; i++) {
@@ -213,6 +232,7 @@ async function detectLayers() {
     }
 
     var newLayers: FreeExportLayerInfo[] = [];
+    var map = { ...checkedMap.value };
     for (var j = 0; j < result.data.layers.length; j++) {
       var l = result.data.layers[j];
       // 用 has 判断「用户是否编辑过」：空字符串也是有效编辑态（正在清空重输），
@@ -227,7 +247,20 @@ async function detectLayers() {
         height: l.height,
         exportFileName: fileName,
       });
+      if (result.data.selectionSource === "desktop") {
+        if (l.selected !== undefined) map[l.layerId] = l.selected !== false;
+      } else if (map[l.layerId] === undefined) {
+        map[l.layerId] = true;
+      }
     }
+    if (result.data.selectionSource === "desktop") {
+      var sig = result.data.layers.map(function (x) { return x.layerId + ":" + (x.selected !== false ? 1 : 0); }).join("|");
+      if (sig !== selectionSig) {
+        selectionSig = sig;
+        for (var k = 0; k < result.data.layers.length; k++) map[result.data.layers[k].layerId] = result.data.layers[k].selected !== false;
+      }
+    }
+    checkedMap.value = map;
     selectedLayers.value = newLayers;
 
     if (!polling) startPolling();
@@ -280,7 +313,7 @@ async function selectFolder() {
 // 开始导出
 async function startExport() {
   if (isExporting.value) return;
-  if (selectedLayers.value.length === 0) { showToast("请先在 PS 中选中多个图层", true); return; }
+  if (checkedLayers.value.length === 0) { showToast("请至少勾选一个图层", true); return; }
   if (!outputDir.value.trim()) { showToast("请选择导出目录", true); return; }
 
   doExport();
@@ -292,8 +325,8 @@ async function doExport() {
     // 构建 layers 配置，面板侧完成 sanitize + 冲突序号追加
     var usedNames: Record<string, number> = {};
     var configLayers: Array<{ layerId: number; exportFileName: string }> = [];
-    for (var i = 0; i < selectedLayers.value.length; i++) {
-      var l = selectedLayers.value[i];
+    for (var i = 0; i < checkedLayers.value.length; i++) {
+      var l = checkedLayers.value[i];
       var raw = getEffectiveFileName(l);
       var safe = sanitizeFilename(raw);
       if (safe === "") { safe = "layer"; }
@@ -420,6 +453,8 @@ onUnmounted(() => {
 }
 
 .col-num { width: 26px; text-align: center; color: var(--text-muted); font-size: 10px; }
+.col-check { width: 26px; text-align: center; }
+.col-check input[type="checkbox"] { margin: 0; vertical-align: middle; cursor: pointer; }
 .col-name { width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .col-type { width: 64px; color: var(--text-muted); font-size: 11px; }
 .col-size { width: 88px; color: var(--text-secondary); font-size: 11px; text-align: right; padding-right: 8px !important; }

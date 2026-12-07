@@ -10,11 +10,16 @@ import type { ExportPreset, AlignMode } from "../types";
 import { psBridge } from "../bridge";
 
 const STORAGE_KEY = "exportLayerTool.presets.v1";
-const PRESET_FILE = "/dist/lib/presets/default.json";
-const PRESET_DIR = "/dist/lib/presets";
+const IS_PHOTOCRAFT = typeof window !== "undefined" && (!!(window as any).photocraftHost || !!(window as any).__pcHttpHost);
+const PRESET_FILE = IS_PHOTOCRAFT ? "/presets/default.json" : "/dist/lib/presets/default.json";
+const PRESET_DIR = IS_PHOTOCRAFT ? "/presets" : "/dist/lib/presets";
 
 function getExtensionPathSync(): string {
   try {
+    var host = (window as any).photocraftHost;
+    if (host && typeof host.getDataPathSync === "function") {
+      return host.getDataPathSync() || "";
+    }
     return new (window as any).CSInterface().getSystemPath("extension") || "";
   } catch (e) {
     return "";
@@ -136,7 +141,29 @@ export function useExportPreset() {
       console.error("[useExportPreset] load error:", e);
     }
 
-    // 无扩展路径时的 fallback
+    // 无扩展路径时的 fallback：localStorage → 伴生面板内置种子
+    var localData = loadFromStorage();
+    if (localData && localData.length > 0) {
+      presets.value = normalize(localData);
+      loaded.value = true;
+      loading.value = false;
+      return;
+    }
+    var webHost = (window as any).__pcHttpHost;
+    if (webHost) {
+      try {
+        var seedRes = await fetch("/api/presets");
+        var seeds = await seedRes.json();
+        if (Array.isArray(seeds) && seeds.length > 0) {
+          presets.value = normalize(seeds);
+          saveToStorage(presets.value);
+          loaded.value = true;
+          loading.value = false;
+          return;
+        }
+      } catch (e) { /* ignore */ }
+    }
+
     presets.value = [];
     loaded.value = true;
     loading.value = false;

@@ -21,7 +21,7 @@ async function refresh() {
 
 onMounted(() => {
   refresh();
-  timer = window.setInterval(refresh, 60000);
+  timer = window.setInterval(refresh, 2000);
 });
 
 onUnmounted(() => {

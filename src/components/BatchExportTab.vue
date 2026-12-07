@@ -31,7 +31,12 @@
         </div>
         <div class="font-info-row">
           <span class="font-info-label">图层</span>
-          <span class="font-info-value">{{ fontInfo.layerName }}</span>
+          <span class="font-info-value">
+            <select v-if="textLayers.length > 1" v-model.number="sourceLayerId" @change="detectTextLayer" class="layer-select">
+              <option v-for="t in textLayers" :key="t.layerId" :value="t.layerId">{{ t.layerName }}</option>
+            </select>
+            <template v-else>{{ fontInfo.layerName }}</template>
+          </span>
           <span class="re-detect-btn"><button class="btn btn-sm" @click="detectTextLayer()" :disabled="isExporting">重新检测</button></span>
         </div>
       </div>
@@ -294,6 +299,9 @@ const showToast = inject<(msg: string, isError?: boolean) => void>("showToast", 
 const { presets, load: loadPresets, save: savePreset, remove: removePreset, reorder: reorderPresets } = useExportPreset();
 
 const fontInfo = ref<TextLayerInfo | null>(null);
+const textLayers = ref<Array<{ layerId: number; layerName: string; selected?: boolean }>>([]);
+const sourceLayerId = ref<number | null>(null);
+const isPhotoCraftEnv = typeof window !== "undefined" && (!!(window as any).photocraftHost || !!(window as any).__pcHttpHost);
 const detectError = ref("");
 const items = ref<ExportPresetItem[]>([]);
 const activePresetId = ref<string | null>(null);
@@ -403,8 +411,28 @@ function getLastItemName(): string {
   return last.name || sanitizePreview(last.text);
 }
 
+async function loadTextLayers() {
+  if (!isPhotoCraftEnv) return;
+  try {
+    var res = await psBridge.getTextLayersInfo();
+    if (res.success && res.data) {
+      textLayers.value = res.data.layers;
+      var exists = sourceLayerId.value != null && textLayers.value.some(function (t) { return t.layerId === sourceLayerId.value; });
+      if (!exists) {
+        var selected = textLayers.value.find(function (t) { return t.selected; });
+        sourceLayerId.value = selected ? selected.layerId : (textLayers.value.length ? textLayers.value[0].layerId : null);
+      }
+    }
+  } catch (e) { /* ignore */ }
+}
+
 async function detectTextLayer(): Promise<TextLayerInfo | null> {
-  var result = await psBridge.getTextLayerInfo();
+  var result = await psBridge.getTextLayerInfo(sourceLayerId.value != null ? sourceLayerId.value : undefined);
+  if ((!result.success || !result.data) && isPhotoCraftEnv && sourceLayerId.value != null) {
+    sourceLayerId.value = null;
+    await loadTextLayers();
+    result = await psBridge.getTextLayerInfo(sourceLayerId.value != null ? sourceLayerId.value : undefined);
+  }
   if (result.success && result.data) {
     var info = result.data;
     isNoDocument.value = false;
@@ -412,6 +440,9 @@ async function detectTextLayer(): Promise<TextLayerInfo | null> {
     // 始终更新 fontInfo：opacity/颜色/效果等属性可能在同一图层上发生变化
     fontInfo.value = info;
     detectError.value = "";
+    if (isPhotoCraftEnv && textLayers.value.length === 0) {
+      loadTextLayers();
+    }
     // 仅图层切换时重新设置输出目录
     if (info.layerId !== lastLayerId.value) {
       setDefaultOutputDir();
@@ -472,6 +503,7 @@ function buildConfig(theItems: ExportPresetItem[]): BatchExportConfig {
     horizontalScale: info ? info.horizontalScale : 100, verticalScale: info ? info.verticalScale : 100,
     autoLeading: info ? info.autoLeading : true, lineHeight: info ? info.lineHeight : -1,
     antiAlias: info ? info.antiAlias : "antiAliasSmooth", opacity: info ? info.opacity : 255,
+    sourceLayerId: sourceLayerId.value != null ? sourceLayerId.value : undefined,
   };
 }
 
@@ -668,6 +700,7 @@ function stopPolling() { polling = false; if (detectTimer) { clearTimeout(detect
 
 onMounted(async function () {
   await loadPresets();
+  await loadTextLayers();
   await detectTextLayer();
 
   // 恢复上次选中的预设，否则默认选「数字」（不触发 auto-export）
@@ -718,6 +751,7 @@ onUnmounted(function () { stopPolling(); });
 .font-info-label { color: var(--text-muted); width: 32px; flex-shrink: 0; }
 .font-info-value { color: var(--text-main); display: flex; align-items: center; }
 .color-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border-strong); margin-right: 6px; }
+.layer-select { max-width: 160px; background: var(--bg-main); color: var(--text-main); border: 1px solid var(--border); border-radius: 4px; padding: 2px 4px; font-size: 11px; }
 .preview-hint { margin-top: 4px; font-size: 10px; color: var(--text-muted); font-family: Consolas, Monaco, monospace; }
 .filename-hint { margin-top: 2px; font-size: 10px; color: var(--text-muted); }
 

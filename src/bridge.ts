@@ -168,8 +168,13 @@ export class PSBridge {
    * 获取选中文本图层的字体信息
    * @returns Promise 封装的结果
    */
-  async getTextLayerInfo(): Promise<PSResult<TextLayerInfo>> {
+  async getTextLayerInfo(layerId?: number): Promise<PSResult<TextLayerInfo>> {
     return this.evalScript<TextLayerInfo>("$.HostScript.getTextLayerInfo()");
+  }
+
+  /** CEP 版没有文本层列表（PS 选区即当前文本层） */
+  async getTextLayersInfo(): Promise<PSResult<{ layers: Array<{ layerId: number; layerName: string; selected?: boolean }>; totalCount: number }>> {
+    return { success: true, data: { layers: [], totalCount: 0 } };
   }
 
   /**
@@ -263,7 +268,7 @@ export class PSBridge {
   /**
    * 多图层批量测量（仅测量尺寸，不导出）
    */
-  async measureLayers(): Promise<PSResult<MeasureLayersResult>> {
+  async measureLayers(layerIds?: number[]): Promise<PSResult<MeasureLayersResult>> {
     return this.evalScript<MeasureLayersResult>("$.HostScript.measureLayers()");
   }
 
@@ -291,6 +296,137 @@ export class PSBridge {
 }
 
 /**
- * 导出 PSBridge 单例
+ * PhotoCraft 伴生面板桥接：与 PSBridge 同签名，通过 preload 暴露的 IPC 调用主进程。
+ * 组件无需感知运行环境，统一从本文件导入 psBridge。
  */
-export const psBridge = new PSBridge();
+class PhotoCraftBridge {
+  private host: any;
+
+  constructor(host: any) {
+    this.host = host;
+  }
+
+  private invoke<T>(method: string, args?: any[]): Promise<PSResult<T>> {
+    const startTime = Date.now();
+    const script = "PhotoCraft." + method;
+    if (logCallback) logCallback("send", { script: script, args: args || [], timestamp: startTime });
+    try {
+      return this.host.invoke(method, args || []).then((result: PSResult<T>) => {
+        if (logCallback) {
+          logCallback("receive", {
+            script: script,
+            result: JSON.stringify(result),
+            duration: Date.now() - startTime,
+            timestamp: Date.now(),
+          });
+        }
+        return result;
+      }, (err: any) => {
+        const message = err && err.message ? err.message : String(err);
+        if (logCallback) logCallback("error", { script: script, error: message, duration: Date.now() - startTime, timestamp: Date.now() });
+        return { success: false, error: message } as PSResult<T>;
+      });
+    } catch (e) {
+      const message = String(e);
+      if (logCallback) logCallback("error", { script: script, error: message, duration: Date.now() - startTime, timestamp: Date.now() });
+      return Promise.resolve({ success: false, error: message });
+    }
+  }
+
+  async getDocumentInfo(): Promise<PSResult<DocumentInfo>> {
+    return this.invoke<DocumentInfo>("getDocumentInfo");
+  }
+
+  async getTextLayerInfo(layerId?: number): Promise<PSResult<TextLayerInfo>> {
+    return this.invoke<TextLayerInfo>("getTextLayerInfo", layerId != null ? [layerId] : []);
+  }
+
+  async getTextLayersInfo(): Promise<PSResult<{ layers: Array<{ layerId: number; layerName: string; selected?: boolean }>; totalCount: number }>> {
+    return this.invoke<{ layers: Array<{ layerId: number; layerName: string; selected?: boolean }>; totalCount: number }>("getTextLayersInfo");
+  }
+
+  async measureCharacters(config: BatchExportConfig): Promise<PSResult<{ maxWidth: number; maxHeight: number }>> {
+    return this.invoke<{ maxWidth: number; maxHeight: number }>("measureCharacters", [config]);
+  }
+
+  async getDocumentPath(): Promise<PSResult<{ path: string }>> {
+    return this.invoke<{ path: string }>("getDocumentPath");
+  }
+
+  async selectFolder(): Promise<PSResult<{ path: string }>> {
+    return this.invoke<{ path: string }>("selectFolderDialog");
+  }
+
+  async readFile(filePath: string): Promise<PSResult<string>> {
+    return this.invoke<string>("readFile", [filePath]);
+  }
+
+  async writeFile(filePath: string, content: string): Promise<PSResult<void>> {
+    return this.invoke<void>("writeFile", [filePath, content]);
+  }
+
+  async ensureDirectory(dirPath: string): Promise<PSResult<void>> {
+    return this.invoke<void>("ensureDirectory", [dirPath]);
+  }
+
+  async getExtensionPath(): Promise<PSResult<{ path: string }>> {
+    return this.invoke<{ path: string }>("getExtensionPath");
+  }
+
+  async batchExport(config: BatchExportConfig): Promise<PSResult<BatchExportResult>> {
+    return this.invoke<BatchExportResult>("batchExport", [config]);
+  }
+
+  async getSelectedLayersInfo(): Promise<PSResult<SelectedLayersInfo>> {
+    return this.invoke<SelectedLayersInfo>("getSelectedLayersInfo");
+  }
+
+  async measureLayers(layerIds?: number[]): Promise<PSResult<MeasureLayersResult>> {
+    return this.invoke<MeasureLayersResult>("measureLayers", [layerIds || []]);
+  }
+
+  async batchExportLayers(config: BatchExportLayersConfig): Promise<PSResult<BatchExportLayersResult>> {
+    return this.invoke<BatchExportLayersResult>("batchExportLayers", [config]);
+  }
+
+  async freeExport(config: FreeExportConfig): Promise<PSResult<FreeExportResult>> {
+    return this.invoke<FreeExportResult>("freeExport", [config]);
+  }
+}
+
+const electronHost = typeof window !== "undefined" ? (window as any).photocraftHost : null;
+const isWebPanel = typeof window !== "undefined" && !electronHost && !(window as any).__adobe_cep__ &&
+  window.location.protocol.indexOf("http") === 0;
+const webHost = isWebPanel ? {
+  isElectron: false,
+  invoke: function (method: string, args: any[]) {
+    return fetch("/api/invoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ method: method, args: args || [] }),
+    }).then(function (r) { return r.json(); });
+  },
+  openFile: function (filePath: string) {
+    return fetch("/api/openFile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: filePath }),
+    }).then(function (r) { return r.json(); });
+  },
+  getDataPathSync: function () { return (window as any).__PC_DATA_DIR__ || ""; },
+  setAlwaysOnTop: function (enabled: boolean) {
+    return fetch("/api/topmost", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: !!enabled }),
+    }).then(function (r) { return r.json(); });
+  },
+} : null;
+if (webHost) (window as any).__pcHttpHost = webHost;
+
+const photoCraftHost = electronHost || webHost;
+
+/**
+ * 导出 PSBridge 单例（CEP 环境）、PhotoCraftBridge（Electron）或 HTTP 伴生面板桥接
+ */
+export const psBridge = (photoCraftHost ? new PhotoCraftBridge(photoCraftHost) : new PSBridge()) as PSBridge;
