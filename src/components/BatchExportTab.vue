@@ -36,7 +36,7 @@
         </div>
       </div>
       <div v-else-if="detectError" class="empty-state">{{ detectError }}</div>
-      <div v-else class="empty-state">选中 PS 文本图层后自动检测</div>
+      <div v-else class="empty-state">选中 {{ hostLabel() }} 文本图层后自动检测</div>
     </SectionCollapsible>
 
     <!-- 可折叠卡片 2: 导出配置 -->
@@ -261,25 +261,27 @@
       />
     </SectionCollapsible>
 
-    <!-- 字体未安装确认弹窗 -->
-    <div v-if="fontWarning.visible" class="modal-overlay" @click.self="fontWarning.visible = false">
-      <div class="modal-dialog">
-        <div class="modal-header">字体未安装</div>
-        <div class="modal-body">
-          字体 "{{ fontWarning.label }}" 未安装，导出时将使用系统默认字体替换。是否继续导出？
-        </div>
-        <div class="modal-footer">
-          <button class="btn" @click="fontWarning.visible = false">取消</button>
-          <button class="btn btn-primary" @click="fontWarning.onConfirm">继续导出</button>
+    <!-- 字体未安装确认弹窗（Teleport 到 body，避免被滚动容器/滤镜影响定位） -->
+    <Teleport to="body">
+      <div v-if="fontWarning.visible" class="modal-overlay" @click.self="fontWarning.visible = false">
+        <div class="modal-dialog">
+          <div class="modal-header">字体未安装</div>
+          <div class="modal-body">
+            字体 "{{ fontWarning.label }}" 未安装，导出时将使用系统默认字体替换。是否继续导出？
+          </div>
+          <div class="modal-footer">
+            <button class="btn" @click="fontWarning.visible = false">取消</button>
+            <button class="btn btn-primary" @click="fontWarning.onConfirm">继续导出</button>
+          </div>
         </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted, watch, inject } from "vue";
-import { psBridge } from "../bridge";
+import { psBridge, hostLabel } from "../bridge";
 import SectionCollapsible from "./SectionCollapsible.vue";
 import AnchorGrid from "./AnchorGrid.vue";
 import ExportPresetList from "./ExportPresetList.vue";
@@ -419,7 +421,7 @@ async function detectTextLayer(): Promise<TextLayerInfo | null> {
     lastLayerId.value = info.layerId;
     return info;
   } else if (result.noDocument) {
-    detectError.value = "未打开文档，请在 PS 中打开一个文档并选中文本图层";
+    detectError.value = "未打开文档，请在 " + hostLabel() + " 中打开一个文档并选中文本图层";
     fontInfo.value = null; lastLayerId.value = -1; isNoDocument.value = true; return null;
   } else {
     isNoDocument.value = false;
@@ -659,7 +661,7 @@ async function pollLoop() {
   if (!polling) return;
   if (!isExporting.value) {
     await detectTextLayer();
-    if (isNoDocument.value) { polling = false; return; }
+    // 打开 PhotoCraft/新建文档前可能暂时 noDocument；继续轮询，等用户选中文本图层后自动出现字体信息
   }
   detectTimer = setTimeout(pollLoop, POLL_FAST);
 }
@@ -820,8 +822,8 @@ input:checked + .slider { background-color: #0d6efd; }
 input:checked + .slider:before { transform: translateX(14px); }
 
 /* 自定义弹窗 */
-.modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
-.modal-dialog { background: var(--bg-main); border: 1px solid var(--border); border-radius: 8px; padding: 20px 24px; max-width: 360px; width: 90%; box-shadow: 0 4px 24px rgba(0,0,0,0.4); }
+.modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; padding: 20px; box-sizing: border-box; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+.modal-dialog { background: var(--bg-main); border: 1px solid var(--border); border-radius: 8px; padding: 20px 24px; max-width: 360px; width: 90%; max-height: calc(100vh - 40px); overflow-y: auto; box-shadow: 0 4px 24px rgba(0,0,0,0.4); }
 .modal-header { font-size: 14px; font-weight: 600; color: var(--text-main); margin-bottom: 12px; }
 .modal-body { font-size: 12px; color: var(--text-secondary); line-height: 1.6; margin-bottom: 20px; }
 .modal-footer { display: flex; justify-content: flex-end; }

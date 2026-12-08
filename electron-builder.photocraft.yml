@@ -1,0 +1,43 @@
+appId: com.exportlayertool.photocraft
+productName: PhotoCraft Layer Export
+copyright: Copyright © 2026
+asar: true
+npmRebuild: false
+compression: normal
+directories:
+  output: dist-photocraft/release
+  buildResources: photocraft/assets
+files:
+  - dist/**/*
+  - dist-photocraft/photocraft/**/*
+  - dist-photocraft/src/**/*
+  - package.json
+  - "!**/*.map"
+extraResources:
+  - from: src/lib/presets
+    to: presets
+mac:
+  icon: icon.png
+  category: public.app-category.graphics-design
+  target:
+    - dir
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  darkModeSupport: true
+win:
+  icon: icon.png
+  target:
+    - nsis
+    - portable
+nsis:
+  artifactName: PhotoCraft-LayerTool-${version}-win-${arch}-Setup.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: PhotoCraft 图层导出工具
+  uninstallDisplayName: PhotoCraft 图层导出工具
+portable:
+  artifactName: PhotoCraft-LayerTool-${version}-win-${arch}-portable.${ext}

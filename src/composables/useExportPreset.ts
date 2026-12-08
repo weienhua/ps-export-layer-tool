@@ -10,21 +10,40 @@ import type { ExportPreset, AlignMode } from "../types";
 import { psBridge } from "../bridge";
 
 const STORAGE_KEY = "exportLayerTool.presets.v1";
-const PRESET_FILE = "/dist/lib/presets/default.json";
-const PRESET_DIR = "/dist/lib/presets";
 
-function getExtensionPathSync(): string {
-  try {
-    return new (window as any).CSInterface().getSystemPath("extension") || "";
-  } catch (e) {
-    return "";
-  }
+interface PresetPaths {
+  dir: string;
+  file: string;
 }
 
+/**
+ * 预设路径：
+ * - PhotoCraft：preload 注入 <userData>/presets/{default.json}
+ * - CEP：<扩展目录>/dist/lib/presets/default.json（保持旧路径）
+ */
+function getPresetPaths(): PresetPaths {
+  const injected = (window as any).__PHOTOCRAFT_PATHS__;
+  if (injected && injected.presetDir && injected.presetFile) {
+    return { dir: injected.presetDir, file: injected.presetFile };
+  }
+  try {
+    const extPath = new (window as any).CSInterface().getSystemPath("extension") || "";
+    if (extPath) {
+      return {
+        dir: extPath + "/dist/lib/presets",
+        file: extPath + "/dist/lib/presets/default.json",
+      };
+    }
+  } catch (e) { /* ignore */ }
+  return { dir: "", file: "" };
+}
+
+// 单例状态：预设区、设置抽屉等共享同一份数据
+const presets = ref<ExportPreset[]>([]);
+const loading = ref(false);
+const loaded = ref(false);
+
 export function useExportPreset() {
-  var presets = ref<ExportPreset[]>([]);
-  var loading = ref(false);
-  var loaded = ref(false);
 
   function loadFromStorage(): ExportPreset[] | null {
     try {
@@ -41,12 +60,10 @@ export function useExportPreset() {
   async function persist(): Promise<void> {
     saveToStorage(presets.value);
     try {
-      var extPath = getExtensionPathSync();
-      if (extPath) {
-        var dirPath = extPath + PRESET_DIR;
-        var filePath = extPath + PRESET_FILE;
-        await psBridge.ensureDirectory(dirPath);
-        await psBridge.writeFile(filePath, JSON.stringify(presets.value, null, 2));
+      var paths = getPresetPaths();
+      if (paths.dir && paths.file) {
+        await psBridge.ensureDirectory(paths.dir);
+        await psBridge.writeFile(paths.file, JSON.stringify(presets.value, null, 2));
       }
     } catch (e) {
       console.error("[useExportPreset] persist error:", e);
@@ -90,10 +107,10 @@ export function useExportPreset() {
     loading.value = true;
 
     try {
-      var extPath = getExtensionPathSync();
-      if (extPath) {
-        var dirPath = extPath + PRESET_DIR;
-        var filePath = extPath + PRESET_FILE;
+      var paths = getPresetPaths();
+      if (paths.dir && paths.file) {
+        var dirPath = paths.dir;
+        var filePath = paths.file;
         await psBridge.ensureDirectory(dirPath);
 
         // 1. 文件
@@ -177,5 +194,61 @@ export function useExportPreset() {
     persist().catch(function () {});
   }
 
-  return { presets, loading, loaded, load, save, remove, reorder, persist };
+  /**
+   * 从 CEP 版导入预设（PhotoCraft only）
+   * 主进程负责选择文件、合并/替换确认、备份；这里只应用结果并落盘。
+   */
+  async function importFromCep(): Promise<{ success: boolean; error?: string; imported?: number }> {
+    const host = (window as any).__PHOTOCRAFT_HOST__;
+    if (psBridge.kind !== "photocraft" || !host || !host.importPresets) {
+      return { success: false, error: "仅 PhotoCraft 版支持从 CEP 导入预设" };
+    }
+    const result = await host.importPresets();
+    if (!result || !result.success || !result.data) {
+      return { success: false, error: (result && result.error) || "导入失败" };
+    }
+    const data = result.data as { presets: ExportPreset[]; mode: "merge" | "replace"; sourcePath?: string };
+    if (!Array.isArray(data.presets)) {
+      return { success: false, error: "预设文件格式无效" };
+    }
+    if (data.mode === "replace") {
+      presets.value = normalize(data.presets);
+    } else {
+      for (var i = 0; i < data.presets.length; i++) {
+        var incoming = data.presets[i];
+        var found = -1;
+        for (var j = 0; j < presets.value.length; j++) {
+          if (presets.value[j].name === incoming.name) { found = j; break; }
+        }
+        if (found >= 0) {
+          presets.value[found] = Object.assign({}, incoming, { id: presets.value[found].id });
+        } else {
+          presets.value.push(Object.assign({}, incoming, { id: incoming.id || String(Date.now() + i) }));
+        }
+      }
+      presets.value = normalize(presets.value);
+    }
+    await persist();
+    return { success: true, imported: data.presets.length };
+  }
+
+  /**
+   * 导出当前预设为 JSON（PhotoCraft only）
+   */
+  async function exportToFile(): Promise<{ success: boolean; error?: string; path?: string }> {
+    const host = (window as any).__PHOTOCRAFT_HOST__;
+    if (psBridge.kind !== "photocraft" || !host || !host.exportPresets) {
+      return { success: false, error: "仅 PhotoCraft 版支持导出预设" };
+    }
+    const result = await host.exportPresets(JSON.stringify(presets.value, null, 2));
+    if (!result || !result.success) {
+      return { success: false, error: (result && result.error) || "导出失败" };
+    }
+    return { success: true, path: result.data && result.data.path };
+  }
+
+  return {
+    presets, loading, loaded, load, save, remove, reorder, persist,
+    importFromCep, exportToFile,
+  };
 }

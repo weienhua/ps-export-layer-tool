@@ -15,7 +15,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '20'
 
       - name: Install dependencies
         run: npm install
@@ -24,6 +24,8 @@ jobs:
         run: npm run package
         env:
           VERSION: ${{ github.ref_name }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          MACOS_INSTALLER_IDENTITY: ${{ secrets.MACOS_INSTALLER_IDENTITY }}
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -40,7 +42,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '20'
 
       - name: Install dependencies
         run: npm install
@@ -49,6 +51,8 @@ jobs:
         run: npm run package
         env:
           VERSION: ${{ github.ref_name }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          MACOS_INSTALLER_IDENTITY: ${{ secrets.MACOS_INSTALLER_IDENTITY }}
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -80,7 +84,7 @@ jobs:
       - name: Create Release
         run: |
           gh release create ${{ github.ref_name }} \
-            --title "PS 图层导出工具 ${{ github.ref_name }}" \
+            --title "PS 图层导出工具 / PhotoCraft 伴生面板 ${{ github.ref_name }}" \
             --generate-notes
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -91,6 +95,7 @@ jobs:
             windows/com.ps.export.layer.tool-*.zip \
             windows/com.ps.export.layer.tool-installer.exe \
             windows/com.ps.export.layer.tool-uninstaller.exe \
+            windows/photocraft/* \
             --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -101,6 +106,7 @@ jobs:
             macos/com.ps.export.layer.tool-*.zip \
             macos/com.ps.export.layer.tool-installer.pkg \
             macos/com.ps.export.layer.tool-uninstaller.pkg \
+            macos/photocraft/* \
             --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -2,6 +2,28 @@
 
 Photoshop CEP 面板插件，用于快速导出 PS 文档中的图层资源。基于 [photoshop-script-api](https://github.com/emptykid/photoshop-script-api) 构建，兼容 PS 2019（v20.0）及以上版本。
 
+## PhotoCraft 伴生面板
+
+同一套 Vue 面板也提供 PhotoCraft 版：独立 Electron 桌面 App，通过 PhotoCraft 官方控制通道操作当前文档。三个导出 Tab、预设、对齐算法与 CEP 版一致。
+
+- 自动检测/连接 PhotoCraft；未运行时可在面板里一键启动受控实例。
+- macOS 安装包 `pkg`（安装到 `/Applications`，需要管理员授权）/ `.dmg`（拖入 Applications）/ zip 便携；Windows NSIS / portable。
+- 预设存 userData，支持从 CEP 导入；构建/升级不覆盖。
+- 无边框/毛玻璃/主题跟随/贴边/置顶窗口；顶部导航固定。
+- 使用说明见 [docs/photocraft.md](docs/photocraft.md)，开发说明见 [docs/photocraft-dev.md](docs/photocraft-dev.md)。
+
+```bash
+npm run build                 # CEP + 面板 + PhotoCraft 主进程（不生成 .app）
+npm run build:photocraft:app  # 只重建 release 里的 .app
+npm run package               # CEP 安装包 + PhotoCraft app/zip/pkg/dmg（当前 OS）
+npm run package:photocraft    # 仅 PhotoCraft app/zip/pkg/dmg
+npm run package:photocraft:debug # 带调试面板的 PhotoCraft 包（会覆盖正式产物）
+npm run test:photocraft    # 单元/mock 测试
+npm run probe:photocraft   # 真实控制通道探针
+npm run verify:photocraft-pkg # macOS pkg 结构校验
+```
+
+
 ## 功能特性
 
 ### 批量导出

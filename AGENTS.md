@@ -15,8 +15,8 @@ npm run build:panel        # 仅构建面板（开发模式）
 npm run dev                # 同时启动面板 + 宿主 watch（concurrently）
 npm run dev:panel          # 仅面板 watch 模式
 npm run dev:jsx            # 仅宿主 watch 模式
-npm run clean              # rimraf dist installer
-npm run package            # 生产模式构建 + 打包发布文件（zip + 安装程序）到 installer/
+npm run clean              # rimraf dist dist-photocraft installer .zip-temp .installer-temp
+npm run package            # 生产构建 + CEP/PhotoCraft 安装包（mac pkg/dmg/zip；Windows NSIS/portable）到 installer/
 npm run verify:export      # 导出像素校验（画布尺寸 / 内容包围盒 / 四周留白）
 npm run verify:text-alignment  # 对齐基准回归环（--run / --run --matrix 四组合 / 直接分析导出目录）
 npm run verify:macos-pkg   # macOS .pkg 校验（结构断言 + 假 HOME 行为演练，不需要 root）
@@ -164,3 +164,19 @@ $.HostScript = {
 ## 更多信息
 
 详细架构说明见 `CLAUDE.md`。
+## PhotoCraft 伴生面板（2026-12）
+
+- 同一套 Vue 面板通过 `src/bridge.ts` 的 `HostBridge` 门面选择宿主：
+  - `src/host/cep.ts` → `CSInterface.evalScript` → `$.HostScript`
+  - `src/host/photocraft.ts` → preload IPC → `photocraft/electron/main.ts`
+- Photocraft 核心在 `photocraft/core/**`（纯 Node/TS，不 import Electron）：控制通道认证/发现/启动、导出引擎、暂存、预设。
+- 控制协议：127.0.0.1 JSON Lines；challenge auth（HMAC-SHA256）；`engine.execute` 执行引擎命令；`app.save` 写 automation write root。
+- 导出统一走工作文档 + `image.trim` + `image.canvasSize` + `layer.translate` + `app.save`；`image.trim` 的框与副本图层表面框取并集，避免抗锯齿边缘被裁。
+- `layer.exportAs` / `layer.quickExportAsPng` / `file.export.layersToFiles` 在控制通道被拒绝（ambient path），不要依赖。
+- 预设：`userData/presets/default.json`，首次种子、原子写、`.bak`、支持从 CEP 导入。
+- 面板构建：`src/index.html`（CEP）与 `src/index.photocraft.html`（Electron）共用 `bundle.js`。
+- 命令：`build` / `package` / `clean` / `release` 均包含 Photocraft；另有 `build:photocraft`、`build:photocraft:app`（只重建 release/.app，不生成安装包）、`package:photocraft`（app/zip/dmg/pkg）、`package:photocraft:debug`、`dev:photocraft`、`test:photocraft`、`probe:photocraft`。
+- macOS 打包：electron-builder `--mac dir --universal` → 规范化 App 内部符号链接（相对路径）→ zip / hdiutil DMG → `pkgbuild`/`productbuild` 系统域 pkg；`copyDir` 必须用 `verbatimSymlinks: true`，否则 Node 会把相对链接解析成构建目录的绝对链接，安装后缺 Electron Framework。Windows：NSIS + portable。
+- Dock：`ensureDockIcon()` 在 ready / activate / window show / focus / second-instance 重新设置 `regular` + `app.dock.show()`；`Cmd+W` 关闭窗口不退出 App。
+- 文字导出：每项复制后对可见副本 `recenterLayer`，防止 `image.trim`/`resetCanvas` 漂移；`nothing to trim to` 按空内容跳过。
+- 测试：`npm run test:photocraft` 无需 PhotoCraft；真实联调用 `scripts/photocraft-probe.mjs`。

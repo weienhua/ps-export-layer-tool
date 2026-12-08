@@ -3,7 +3,7 @@
   "version": "1.4.0",
   "description": "PS 图层导出工具",
   "scripts": {
-    "build": "npm run build:jsx && npm run build:panel",
+    "build": "npm run build:jsx && npm run build:panel && npm run build:photocraft:main",
     "build:jsx": "webpack --config webpack.config.jsx.js",
     "build:jsx:prod": "webpack --config webpack.config.jsx.js --mode=production",
     "build:panel": "webpack",
@@ -11,12 +11,23 @@
     "dev": "concurrently -k -n panel,jsx \"npm run dev:panel\" \"npm run dev:jsx\"",
     "dev:panel": "webpack --watch",
     "dev:jsx": "webpack --config webpack.config.jsx.js --watch",
-    "clean": "rimraf dist installer",
+    "clean": "rimraf dist dist-photocraft installer .zip-temp .installer-temp",
     "verify:export": "node scripts/verify-export-alignment.js",
     "verify:text-alignment": "node scripts/verify-text-alignment.js",
     "verify:macos-pkg": "bash scripts/verify-macos-pkg.sh",
-    "package": "npm run build:jsx:prod && npm run build:panel:prod && node scripts/build-installer.js",
-    "release": "node scripts/release.js"
+    "package": "npm run build:jsx:prod && npm run build:panel:prod && node scripts/build-installer.js && npm run build:photocraft:main && node scripts/build-photocraft.js",
+    "release": "node scripts/release.js",
+    "build:photocraft": "npm run build:panel && npm run build:photocraft:main",
+    "build:photocraft:main": "tsc -p tsconfig.photocraft.json",
+    "dev:photocraft": "concurrently -k -n panel,main,app \"npm run dev:panel\" \"tsc -w -p tsconfig.photocraft.json\" \"wait-on dist/index.photocraft.html dist-photocraft/photocraft/electron/main.js && electron .\"",
+    "package:cep": "npm run build:jsx:prod && npm run build:panel:prod && node scripts/build-installer.js",
+    "package:photocraft": "npm run build:panel:prod && npm run build:photocraft:main && node scripts/build-photocraft.js",
+    "build:photocraft:app": "npm run build:panel:prod && npm run build:photocraft:main && node scripts/build-photocraft.js --app-only",
+    "package:photocraft:debug": "node scripts/package-photocraft-debug.js",
+    "test:photocraft": "tsx --test test/photocraft/*.test.ts",
+    "probe:photocraft": "node scripts/photocraft-probe.mjs",
+    "start:photocraft": "electron .",
+    "verify:photocraft-pkg": "bash scripts/verify-photocraft-pkg.sh"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
@@ -24,13 +35,17 @@
     "concurrently": "^9.1.2",
     "copy-webpack-plugin": "^11.0.0",
     "css-loader": "^7.1.4",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "pkg": "^5.8.1",
     "ps-extendscript-types": "^1.0.2",
     "rimraf": "^5.0.0",
     "style-loader": "^4.0.0",
     "ts-loader": "^9.4.0",
+    "tsx": "^4.23.15",
     "typescript": "~4.9.5",
     "vue-loader": "^17.4.2",
+    "wait-on": "^9.5.1",
     "webpack": "^5.89.0",
     "webpack-cli": "^5.1.0"
   },
@@ -45,5 +60,7 @@
     "cep-shim": "^4.5.12",
     "extendscript-es5-shim": "^0.3.1",
     "vue": "^3.5.39"
-  }
+  },
+  "main": "dist-photocraft/photocraft/electron/main.js",
+  "author": "weienhua"
 }

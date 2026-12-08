@@ -12,6 +12,8 @@
   --bg-card-hover: #2b3038;
   --bg-input: #1d2026;
   --bg-input-focus: #20242b;
+  --bg-secondary: #2a2a2a;
+  --border-hairline: #3a3a3a;
   --text-main: #e6e8ec;
   --text-secondary: #b3bac5;
   --text-muted: #7d8592;
@@ -275,4 +277,127 @@ textarea {
     max-width: 100%;
     flex: 1 1 100%;
   }
+}
+
+/* ========== PhotoCraft 伴生窗口（CEP 不受影响） ========== */
+
+html.photocraft-shell,
+html.photocraft-shell body {
+  background: transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html.photocraft-shell body {
+  padding: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+  user-select: none;
+}
+
+html.photocraft-shell .photocraft-app {
+  min-height: 100vh;
+  padding: 0 12px 14px;
+  background: rgba(29, 31, 37, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 12px;
+  box-sizing: border-box;
+}
+
+/* 顶部导航：固定名称/连接状态/设置/置顶，滚动时不动 */
+html.photocraft-shell .pc-top {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  margin: 0 -12px;
+  padding: 0 12px 8px;
+  background: rgba(29, 31, 37, 0.97);
+  border-bottom: 1px solid var(--border);
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+}
+
+html.photocraft-shell .pc-top > * + * {
+  margin-top: 8px;
+}
+
+html.photocraft-shell .app-body {
+  margin-top: 8px;
+  /* 底部就绪栏是 fixed 的，给滚动内容留出空间避免最后一张卡片被挡住 */
+  padding-bottom: 48px;
+}
+
+/* 顶部提示（Toast）不盖在固定导航栏上；高度由 App 的 ResizeObserver 写入 */
+html.photocraft-shell #toastContainer {
+  top: calc(var(--pc-top-height, 48px) + 8px);
+}
+
+html.photocraft-shell[data-theme="light"] {
+  --bg-main: #eceef2;
+  --bg-card: #f6f7f9;
+  --bg-card-hover: #eef0f4;
+  --bg-input: #ffffff;
+  --bg-input-focus: #f6f8fb;
+  --bg-secondary: #eef1f5;
+  --border-hairline: #dde2e9;
+  --text-main: #1d2129;
+  --text-secondary: #4b5361;
+  --text-muted: #7a8494;
+  --border: #d3d8e0;
+  --border-strong: #b8c0cc;
+  --primary: #2f78e8;
+  --primary-hover: #4a8df0;
+  --success: #1f9d5c;
+  --error: #d64545;
+  --shadow: 0 8px 24px rgba(20, 30, 50, 0.16);
+}
+
+html.photocraft-shell[data-theme="light"] .photocraft-app {
+  background: rgba(246, 247, 250, 0.94);
+  border-color: rgba(0, 0, 0, 0.08);
+}
+
+html.photocraft-shell[data-theme="light"] .pc-top {
+  background: rgba(246, 247, 250, 0.98);
+}
+
+html.photocraft-shell[data-theme="light"] .header h1 {
+  color: var(--text-main);
+}
+
+html.photocraft-shell ::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* 亮色主题下覆盖少量硬编码暗色 */
+html.photocraft-shell[data-theme="light"] .btn {
+  background: #e8ecf2;
+  color: var(--text-main);
+  border-color: var(--border-strong);
+}
+html.photocraft-shell[data-theme="light"] .btn:hover {
+  background: #dde3eb;
+  border-color: var(--text-muted);
+}
+html.photocraft-shell[data-theme="light"] .status-bar {
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+html.photocraft-shell[data-theme="light"] .anchor-grid-cell {
+  background: var(--bg-input);
+}
+html.photocraft-shell[data-theme="light"] .preset-preview {
+  background: var(--bg-card);
+  color: var(--text-main);
+}
+html.photocraft-shell[data-theme="light"] .debug-panel,
+html.photocraft-shell[data-theme="light"] .debug-header,
+html.photocraft-shell[data-theme="light"] .debug-logs {
+  background: var(--bg-card);
+  color: var(--text-main);
+}
+
+html.photocraft-shell[data-theme="light"] .conn-label {
+  background: rgba(0, 0, 0, 0.06);
 }

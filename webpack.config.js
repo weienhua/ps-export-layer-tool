@@ -45,11 +45,13 @@ module.exports = (env, argv) => {
     plugins: [
       new VueLoaderPlugin(),
       new webpack.DefinePlugin({
-        __DEBUG__: JSON.stringify(!isProduction),
+        // 默认生产包隐藏调试面板；DEBUG_PANEL=1 可打一个带调试开关的测试包
+        __DEBUG__: JSON.stringify(!isProduction || process.env.DEBUG_PANEL === "1"),
       }),
       new CopyWebpackPlugin({
         patterns: [
           { from: 'src/index.html', to: 'index.html' },
+          { from: 'src/index.photocraft.html', to: 'index.photocraft.html' },
           { from: 'src/lib/CSInterface.js', to: 'lib/CSInterface.js' },
           { from: 'src/lib/presets', to: 'lib/presets' },
         ],

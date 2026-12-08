@@ -10,3 +10,8 @@ __pycache__/
 installer/
 .installer-temp/
 .zip-temp/
+dist-photocraft/
+.tmp-photocraft-userdata/
+.electron-cache/
+.tmp-*/
+.root-owned-release/

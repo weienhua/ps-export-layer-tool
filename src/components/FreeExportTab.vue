@@ -60,7 +60,7 @@
         </div>
       </div>
       <div v-else-if="detectError" class="empty-state">{{ detectError }}</div>
-      <div v-else class="empty-state">在 PS 中选中多个图层后自动检测</div>
+      <div v-else class="empty-state">在 {{ hostLabel() }} 中选中多个图层后自动检测</div>
 
       <div class="section-divider"></div>
 
@@ -143,7 +143,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, inject } from "vue";
-import { psBridge } from "../bridge";
+import { psBridge, hostLabel } from "../bridge";
 import SectionCollapsible from "./SectionCollapsible.vue";
 import { outputDir, getSetting, setSetting } from "../composables/settings";
 import { sanitizeFilename } from "../composables/filenameUtils";
@@ -281,7 +281,7 @@ async function selectFolder() {
 // 开始导出
 async function startExport() {
   if (isExporting.value) return;
-  if (selectedLayers.value.length === 0) { showToast("请先在 PS 中选中多个图层", true); return; }
+  if (selectedLayers.value.length === 0) { showToast("请先在 " + hostLabel() + " 中选中多个图层", true); return; }
   if (!outputDir.value.trim()) { showToast("请选择导出目录", true); return; }
 
   doExport();

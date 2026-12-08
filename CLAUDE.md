@@ -96,8 +96,8 @@ npm run build:panel        # 仅构建面板（开发模式）
 npm run dev                # 同时启动面板 + 宿主 watch（concurrently）
 npm run dev:panel          # 仅面板 webpack watch（开发模式）
 npm run dev:jsx            # 仅宿主 webpack watch（开发模式）
-npm run clean              # rimraf dist installer
-npm run package            # 生产模式构建 + 打包发布文件（zip + 安装程序）到 installer/
+npm run clean              # rimraf dist dist-photocraft installer .zip-temp .installer-temp
+npm run package            # 生产构建 + CEP/PhotoCraft 安装包（mac pkg/dmg/zip；Windows NSIS/portable）到 installer/
 npm run verify:export      # 导出像素校验（对目录/PNG 输出画布尺寸 + 内容包围盒 + 四周留白）
 npm run verify:text-alignment  # 对齐基准回归环（--run 跑默认组合、--run --matrix 跑四组合、也可直接分析导出目录）
 npm run verify:macos-pkg   # macOS .pkg 校验（结构断言 + 假 HOME 行为演练，不需要 root）
@@ -604,3 +604,17 @@ Set-ItemProperty -Path "HKCU:\Software\Adobe\CSXS.12" -Name "PlayerDebugMode" -V
 ### Domain docs
 
 单上下文布局。详见 `docs/agents/domain.md`。
+
+## PhotoCraft 伴生面板
+
+- `src/host/` 提供 `HostBridge`；CEP 与 PhotoCraft 共用 `src/components/**`。
+- `photocraft/core/`：`control-client.ts`（认证/队列）、`discovery.ts`、`launcher.ts`、`service.ts`、`export-engine.ts`、`staging.ts`、`presets.ts`、`text-layout.ts`。
+- `photocraft/electron/`：`main.ts`、`preload.ts`；窗口无边框/毛玻璃/贴边；单实例。
+- `src/index.photocraft.html` 与 CEP 的 `index.html` 共用 `bundle.js`；Craft 路径由 preload 的 `__PHOTOCRAFT_PATHS__` 注入。
+- 导出 API：`file.new`、`layer.copyToDocument`、`image.trim`、`image.canvasSize`、`layer.translate`、`app.save`、`file.close {save:"discard"}`、`document.activate`。
+- 预设存储 `userData/presets/default.json`；D5 导入按钮在设置抽屉；CEP 路径不变。
+- 命令：`npm run build`（编译，不生成 .app）、`build:photocraft:app`（只重建 release/.app）、`package:photocraft`（app/zip/dmg/pkg）、`package:photocraft:debug`、`dev:photocraft`、`test:photocraft`、`probe:photocraft`、`verify:photocraft-pkg`。
+- macOS 产物：pkg 安装到 `/Applications`（需要管理员授权）；dmg 拖入 Applications；zip 便携。DMG/pkg/zip 共用 userData 预设，卸载不删预设。DMG 无 receipt，卸载直接删 App。
+- 打包：App 内部符号链接必须相对化并 `cpSync(..., { verbatimSymlinks: true })`，否则 DMG/pkg 安装后缺 Electron Framework；pkg 使用 `BundleIsRelocatable=false`。
+- Dock：`ensureDockIcon()` 在 ready / activate / window show / focus / second-instance 保证 `regular` + `app.dock.show()`；`Cmd+W` 不退出 App。
+- 文字导出：复制后对可见副本 `recenterLayer`，防止 trim/resetCanvas 漂移；空 trim 跳过。
