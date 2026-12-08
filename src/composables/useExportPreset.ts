@@ -57,16 +57,20 @@ export function useExportPreset() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) { /* ignore */ }
   }
 
-  async function persist(): Promise<void> {
+  async function persist(strict = false): Promise<void> {
     saveToStorage(presets.value);
     try {
       var paths = getPresetPaths();
       if (paths.dir && paths.file) {
         await psBridge.ensureDirectory(paths.dir);
-        await psBridge.writeFile(paths.file, JSON.stringify(presets.value, null, 2));
+        const written = await psBridge.writeFile(paths.file, JSON.stringify(presets.value, null, 2));
+        if (!written.success) throw new Error(written.error || "预设写入失败");
+      } else if (strict) {
+        throw new Error("无法获取预设保存路径");
       }
     } catch (e) {
       console.error("[useExportPreset] persist error:", e);
+      if (strict) throw e;
     }
   }
 
@@ -195,20 +199,15 @@ export function useExportPreset() {
   }
 
   /**
-   * 从 CEP 版导入预设（PhotoCraft only）
-   * 主进程负责选择文件、合并/替换确认、备份；这里只应用结果并落盘。
+   * 导入两种面板通用的 JSON。CEP 合并，PhotoCraft 可选择合并或替换。
    */
   async function importFromCep(): Promise<{ success: boolean; error?: string; imported?: number }> {
-    const host = (window as any).__PHOTOCRAFT_HOST__;
-    if (psBridge.kind !== "photocraft" || !host || !host.importPresets) {
-      return { success: false, error: "仅 PhotoCraft 版支持从 CEP 导入预设" };
-    }
-    const result = await host.importPresets();
+    const result = await psBridge.importPresets();
     if (!result || !result.success || !result.data) {
       return { success: false, error: (result && result.error) || "导入失败" };
     }
     const data = result.data as { presets: ExportPreset[]; mode: "merge" | "replace"; sourcePath?: string };
-    if (!Array.isArray(data.presets)) {
+    if (!Array.isArray(data.presets) || !data.presets.every(p => p && typeof p.name === "string" && Array.isArray(p.items) && p.items.every(item => item && typeof item.text === "string"))) {
       return { success: false, error: "预设文件格式无效" };
     }
     if (data.mode === "replace") {
@@ -228,19 +227,16 @@ export function useExportPreset() {
       }
       presets.value = normalize(presets.value);
     }
-    await persist();
+    try { await persist(true); }
+    catch (e) { return { success: false, error: "预设保存失败：" + String(e) }; }
     return { success: true, imported: data.presets.length };
   }
 
   /**
-   * 导出当前预设为 JSON（PhotoCraft only）
+   * 导出当前预设为 CEP / PhotoCraft 通用 JSON。
    */
   async function exportToFile(): Promise<{ success: boolean; error?: string; path?: string }> {
-    const host = (window as any).__PHOTOCRAFT_HOST__;
-    if (psBridge.kind !== "photocraft" || !host || !host.exportPresets) {
-      return { success: false, error: "仅 PhotoCraft 版支持导出预设" };
-    }
-    const result = await host.exportPresets(JSON.stringify(presets.value, null, 2));
+    const result = await psBridge.exportPresets(JSON.stringify(presets.value, null, 2));
     if (!result || !result.success) {
       return { success: false, error: (result && result.error) || "导出失败" };
     }

@@ -5,8 +5,14 @@
  */
 const { spawnSync } = require("node:child_process");
 
-const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const result = spawnSync(npm, ["run", "package:photocraft"], {
+// npm.cmd cannot be executed with spawnSync without a shell on Windows.
+// npm supplies its JS entry point to lifecycle scripts; execute it with Node.
+const npmCli = process.env.npm_execpath;
+if (!npmCli) {
+  console.error("[photocraft] 请通过 npm run package:photocraft:debug 运行");
+  process.exit(1);
+}
+const result = spawnSync(process.execPath, [npmCli, "run", "package:photocraft", "--", ...process.argv.slice(2)], {
   stdio: "inherit",
   env: { ...process.env, DEBUG_PANEL: "1" },
 });

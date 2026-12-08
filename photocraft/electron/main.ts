@@ -8,6 +8,8 @@ import fs from "node:fs";
 import { PhotocraftService } from "../core/service";
 import { ensurePresetFile, findCepPresetPath, parsePresets, writePresetsFile } from "../core/presets";
 import type { HostState, ProgressInfo } from "../core/types";
+import { saveInstallPath } from "../core/install-path";
+import { MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, restoreWindowBounds } from "../core/window-state";
 
 const APP_NAME = "PhotoCraft Layer Export";
 app.setName(APP_NAME);
@@ -36,7 +38,6 @@ if (!gotLock) {
 
 let mainWindow: BrowserWindow | null = null;
 let service: PhotocraftService | null = null;
-let windowMode: "dock" | "float" = "dock";
 let alwaysOnTop = true;
 
 function presetSeedPath(): string | null {
@@ -87,12 +88,6 @@ function createService(): PhotocraftService {
   return service;
 }
 
-function isWindows11(): boolean {
-  if (process.platform !== "win32") return false;
-  const build = Number((process.getSystemVersion() || "0").split(".")[2] || 0);
-  return build >= 22000;
-}
-
 function loadWindowState(): any {
   try {
     return JSON.parse(fs.readFileSync(path.join(app.getPath("userData"), "window-state.json"), "utf8"));
@@ -103,49 +98,31 @@ function loadWindowState(): any {
 
 function saveWindowState(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  const bounds = mainWindow.getBounds();
+  const bounds = mainWindow.getNormalBounds();
   try {
     fs.writeFileSync(
       path.join(app.getPath("userData"), "window-state.json"),
-      JSON.stringify({ mode: windowMode, alwaysOnTop, bounds }, null, 2),
+      JSON.stringify({ alwaysOnTop, bounds, maximized: mainWindow.isMaximized() }, null, 2),
       "utf8"
     );
   } catch { /* ignore */ }
 }
 
-function applyDockMode(window: BrowserWindow): void {
-  if (windowMode !== "dock") return;
-  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  const area = display.workArea;
-  const width = 360;
-  window.setBounds({
-    x: area.x + area.width - width,
-    y: area.y,
-    width,
-    height: area.height,
-  });
-}
-
 function createWindow(): void {
   const saved = loadWindowState();
-  windowMode = saved.mode === "float" ? "float" : "dock";
   alwaysOnTop = saved.alwaysOnTop !== false;
-  const display = screen.getPrimaryDisplay();
-  const area = display.workArea;
-  const width = 360;
-  const savedBounds = windowMode === "float" && saved.bounds ? saved.bounds : null;
-  const initialBounds = savedBounds
-    ? { x: savedBounds.x, y: savedBounds.y, width: savedBounds.width, height: savedBounds.height }
-    : { x: area.x + area.width - width, y: area.y, width, height: area.height };
+  const primary = screen.getPrimaryDisplay();
+  const displays = [primary, ...screen.getAllDisplays().filter(display => display.id !== primary.id)];
+  const initialBounds = restoreWindowBounds(saved.bounds, displays.map(display => display.workArea));
 
   mainWindow = new BrowserWindow({
     ...initialBounds,
-    minWidth: 320,
-    minHeight: 520,
+    minWidth: MIN_WINDOW_WIDTH,
+    minHeight: MIN_WINDOW_HEIGHT,
     show: false,
     frame: process.platform === "darwin",
-    transparent: process.platform === "darwin" || isWindows11(),
-    backgroundColor: process.platform === "darwin" || isWindows11() ? "#00000000" : "#1d1f25",
+    transparent: process.platform === "darwin" || process.platform === "win32",
+    backgroundColor: "#00000000",
     hasShadow: true,
     resizable: true,
     movable: true,
@@ -156,7 +133,6 @@ function createWindow(): void {
     vibrancy: process.platform === "darwin" ? "under-window" : undefined,
     visualEffectState: process.platform === "darwin" ? "active" : undefined,
     roundedCorners: true,
-    backgroundMaterial: isWindows11() ? "acrylic" : undefined,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -165,12 +141,18 @@ function createWindow(): void {
     },
   });
 
+  // Windows high-DPI creation can round/expand constructor bounds by a few DIP.
+  // Reapply the normal bounds so closing and reopening does not grow the window.
+  mainWindow.setBounds(initialBounds);
   mainWindow.setAlwaysOnTop(alwaysOnTop, "floating");
   mainWindow.on("show", ensureDockIcon);
   mainWindow.on("focus", ensureDockIcon);
   mainWindow.loadFile(path.join(app.getAppPath(), "dist", "index.photocraft.html"));
   mainWindow.once("ready-to-show", () => {
-    if (mainWindow) mainWindow.show();
+    if (mainWindow) {
+      if (saved.maximized === true) mainWindow.maximize();
+      mainWindow.show();
+    }
   });
   mainWindow.webContents.once("did-finish-load", () => {
     const shot = process.env.PHOTOCRAFT_SCREENSHOT;
@@ -220,14 +202,31 @@ function createWindow(): void {
     }
   });
   mainWindow.on("close", saveWindowState);
+  mainWindow.on("moved", saveWindowState);
+  mainWindow.on("resized", saveWindowState);
+  mainWindow.on("maximize", saveWindowState);
+  mainWindow.on("unmaximize", saveWindowState);
   mainWindow.on("closed", () => { mainWindow = null; });
-  applyDockMode(mainWindow);
   if (process.platform === "darwin") {
     try { mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch { /* ignore */ }
   }
 }
 
 function registerIpc(): void {
+  ipcMain.handle("photocraft:selectProgram", async () => {
+    const result = await dialog.showOpenDialog(mainWindow || undefined, {
+      title: "选择 PhotoCraft 程序",
+      properties: ["openFile"],
+      filters: process.platform === "win32" ? [{ name: "PhotoCraft", extensions: ["exe"] }] : [{ name: "PhotoCraft", extensions: ["app"] }],
+    });
+    if (result.canceled || !result.filePaths.length) return { success: false, error: "用户取消" };
+    try {
+      const executable = saveInstallPath(app.getPath("userData"), result.filePaths[0]);
+      await createService().refreshState();
+      return { success: true, data: { path: executable } };
+    } catch (e) { return { success: false, error: String(e) }; }
+  });
+  ipcMain.handle("photocraft:getWindowState", () => ({ alwaysOnTop }));
   ipcMain.handle("photocraft:invoke", async (_event, method: string, args: any[]) => {
     return createService().invoke(method, args || []);
   });
@@ -249,17 +248,13 @@ function registerIpc(): void {
       mainWindow.setAlwaysOnTop(alwaysOnTop, "floating");
       saveWindowState();
     }
-    if (action === "mode") {
-      windowMode = value === "float" ? "float" : "dock";
-      applyDockMode(mainWindow);
-      saveWindowState();
-    }
+
   });
 
   ipcMain.handle("photocraft:importPresets", async () => {
     const defaultPath = findCepPresetPath() || undefined;
     const result = await dialog.showOpenDialog(mainWindow || undefined, {
-      title: "导入 CEP 预设",
+      title: "导入预设（CEP / PhotoCraft）",
       defaultPath,
       properties: ["openFile"],
       filters: [{ name: "JSON", extensions: ["json"] }],

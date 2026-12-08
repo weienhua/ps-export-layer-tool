@@ -32,6 +32,8 @@ export interface DocumentInfo {
 export type HostKind = "ps" | "photocraft";
 
 export interface HostBridge {
+  importPresets(): Promise<PSResult<{ presets: any[]; mode: "merge" | "replace" }>>;
+  exportPresets(content: string): Promise<PSResult<{ path: string }>>;
   readonly kind: HostKind;
   getDocumentInfo(): Promise<PSResult<DocumentInfo>>;
   getDocumentPath(): Promise<PSResult<{ path: string }>>;

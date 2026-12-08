@@ -284,6 +284,8 @@ textarea {
 html.photocraft-shell,
 html.photocraft-shell body {
   background: transparent;
+  height: 100%;
+  overflow: hidden;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -296,12 +298,23 @@ html.photocraft-shell body {
 }
 
 html.photocraft-shell .photocraft-app {
-  min-height: 100vh;
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  clip-path: inset(0 round 12px);
   padding: 0 12px 14px;
   background: rgba(29, 31, 37, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.075);
   border-radius: 12px;
   box-sizing: border-box;
+}
+
+html.photocraft-shell .status-bar {
+  border-radius: 0 0 12px 12px;
+}
+
+html.photocraft-shell .photocraft-app.settings-open .titlebar {
+  -webkit-app-region: no-drag;
 }
 
 /* 顶部导航：固定名称/连接状态/设置/置顶，滚动时不动 */

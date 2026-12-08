@@ -233,6 +233,10 @@
 
     <!-- 可折叠卡片 5: 预设（底部，参考 ps-layer-tool） -->
     <SectionCollapsible sectionKey="batch-presets" title="预设" :defaultExpanded="true">
+      <template #actions>
+        <button class="btn btn-sm" :disabled="presetFileBusy" @click="transferPresets(false)">导出预设</button>
+        <button class="btn btn-sm preset-import" :disabled="presetFileBusy" @click="transferPresets(true)">导入预设</button>
+      </template>
       <div class="preset-section-header">
         <span class="preset-section-label">选择预设快速填充配置</span>
         <div class="preset-section-toggles">
@@ -292,6 +296,17 @@ import type { AnchorType, ExportFormat, SizeMode, TextLayerInfo, ExportPreset } 
 import type { BatchExportConfig, ExportPresetItem, AlignMode } from "../types";
 
 const showToast = inject<(msg: string, isError?: boolean) => void>("showToast", function () {});
+const presetFileBusy = ref(false);
+async function transferPresets(importing: boolean) {
+  presetFileBusy.value = true;
+  try {
+    const manager = useExportPreset();
+    const result = importing ? await manager.importFromCep() : await manager.exportToFile();
+    if (result.success) showToast(importing ? "预设已导入" : "预设已导出");
+    else if (result.error !== "用户取消") showToast(result.error || "操作失败", true);
+  } catch (e) { showToast(String(e), true); }
+  finally { presetFileBusy.value = false; }
+}
 
 const { presets, load: loadPresets, save: savePreset, remove: removePreset, reorder: reorderPresets } = useExportPreset();
 
@@ -712,6 +727,7 @@ onUnmounted(function () { stopPolling(); });
 </script>
 
 <style scoped>
+.preset-import { margin-left: 6px; }
 .batch-export-tab > * + * { margin-top: 10px; }
 
 .font-info-display { background: var(--bg-input); border-radius: 6px; padding: 8px 10px; }

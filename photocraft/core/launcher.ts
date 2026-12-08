@@ -34,7 +34,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 export async function launchControlledPhotoCraft(options: LaunchOptions): Promise<LaunchResult> {
-  const executable = findInstallPath();
+  const executable = findInstallPath(options.userData);
   if (!executable) {
     throw new Error("未找到 PhotoCraft 安装路径，请先安装 PhotoCraft");
   }

@@ -17,26 +17,15 @@
           <button class="btn btn-sm" @click="$emit('retry')">重新连接</button>
           <button class="btn btn-sm btn-primary" @click="$emit('launch')">启动 PhotoCraft</button>
         </div>
+        <button class="btn btn-sm select-program" @click="$emit('select-program')">选择 PhotoCraft 程序…</button>
+        <div v-if="state.executablePath" class="settings-path">{{ state.executablePath }}</div>
       </div>
 
       <div class="settings-section">
         <div class="settings-label">窗口</div>
         <div class="settings-row">
-          <label class="radio"><input type="radio" :checked="mode === 'dock'" @change="$emit('mode', 'dock')" /> 贴边</label>
-          <label class="radio"><input type="radio" :checked="mode === 'float'" @change="$emit('mode', 'float')" /> 浮动</label>
-        </div>
-        <div class="settings-row">
           <label class="radio"><input type="checkbox" :checked="pinned" @change="$emit('toggle-pin')" /> 置顶</label>
-          <span class="muted">屏幕右缘贴边，不跟随窗口</span>
-        </div>
-      </div>
-
-      <div class="settings-section">
-        <div class="settings-label">预设</div>
-        <div class="settings-hint">存储在应用数据目录；可从 CEP 版导入。</div>
-        <div class="settings-actions">
-          <button class="btn btn-sm" @click="$emit('import-presets')">导入 CEP 预设</button>
-          <button class="btn btn-sm" @click="$emit('export-presets')">导出预设</button>
+          <span class="muted">自动记住窗口大小和位置</span>
         </div>
       </div>
 
@@ -52,7 +41,6 @@
 defineProps<{
   open: boolean;
   state: any;
-  mode: string;
   pinned: boolean;
   paths?: any;
 }>();
@@ -61,15 +49,15 @@ defineEmits<{
   (e: "close"): void;
   (e: "retry"): void;
   (e: "launch"): void;
-  (e: "mode", mode: string): void;
+  (e: "select-program"): void;
   (e: "toggle-pin"): void;
-  (e: "import-presets"): void;
-  (e: "export-presets"): void;
 }>();
 </script>
 
 <style scoped>
+.select-program { margin-top: 8px; }
 .settings-backdrop {
+  -webkit-app-region: no-drag;
   position: fixed;
   inset: 0;
   z-index: 100;

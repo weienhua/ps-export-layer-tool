@@ -8,6 +8,22 @@
 import { History } from "../ps-api/src/index";
 import { log } from "./utils";
 
+/** 预设交换文件选择，不依赖打开的 PS 文档。 */
+export function selectPresetFile(save: boolean): string {
+  try {
+    var file;
+    if (save) {
+      file = new File("export-presets.json").saveDlg("导出预设", "JSON:*.json");
+    } else {
+      file = File.openDialog("导入预设（合并，同名覆盖）");
+    }
+    if (!file) return "__CANCEL__";
+    var filePath = file.fsName;
+    if (save && !/\.json$/i.test(filePath)) filePath += ".json";
+    return JSON.stringify({ path: filePath });
+  } catch (e) { return "__ERROR__:" + e; }
+}
+
 /**
  * 确保目录存在，不存在则创建
  * @param dirPath 目录路径

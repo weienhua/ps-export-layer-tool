@@ -48,6 +48,7 @@ export interface DocumentSummary {
 }
 
 export interface HostState {
+  executablePath?: string;
   status: ConnectionStatus;
   message: string;
   version?: string;

@@ -97,7 +97,7 @@ npm run dev                # 同时启动面板 + 宿主 watch（concurrently）
 npm run dev:panel          # 仅面板 webpack watch（开发模式）
 npm run dev:jsx            # 仅宿主 webpack watch（开发模式）
 npm run clean              # rimraf dist dist-photocraft installer .zip-temp .installer-temp
-npm run package            # 生产构建 + CEP/PhotoCraft 安装包（mac pkg/dmg/zip；Windows NSIS/portable）到 installer/
+npm run package            # 生产构建 + CEP/PhotoCraft 安装包（mac pkg/dmg/zip；Windows ZIP/NSIS）到 installer/
 npm run verify:export      # 导出像素校验（对目录/PNG 输出画布尺寸 + 内容包围盒 + 四周留白）
 npm run verify:text-alignment  # 对齐基准回归环（--run 跑默认组合、--run --matrix 跑四组合、也可直接分析导出目录）
 npm run verify:macos-pkg   # macOS .pkg 校验（结构断言 + 假 HOME 行为演练，不需要 root）
@@ -276,7 +276,7 @@ async getDocumentInfo(): Promise<PSResult<DocumentInfo>> {
 
 面板侧解析返回值时通过 `parseResult` 统一处理：`__ERROR__:` → error、`__NO_DOCUMENT__` → noDocument、`__OK__` → 空成功、JSON → data、其他 → string data。
 
-**超时保护**：`evalScript` 内部有 10 秒超时，超时后返回 `{ success: false, error: 'timeout' }`。
+**超时保护**：CEP `evalScript` 普通调用为 20 秒；预设文件选择对话框等待用户操作，不受此超时限制。
 
 **调试支持**：通过 `setLogCallback()` 注册回调，可将通信日志实时输出到面板内的调试面板。
 
@@ -316,6 +316,7 @@ src/jsx/
 | `getTextLayerInfo()` | batchExport.ts | 读取选中文本图层的字体/颜色/样式 |
 | `measureCharacters(configJson)` | batchExport.ts | 测量字符宽高，返回 maxWidth/maxHeight |
 | `batchExport(configJson)` | batchExport.ts | 文字批量导出（测量 + 导出） |
+| `selectPresetFile(save)` | fileOps.ts | 预设 JSON 打开/保存对话框，无需文档 |
 | `selectFolderDialog()` | fileOps.ts | 原生文件夹选择对话框 |
 | `readFile(path)` | fileOps.ts | 读取文件内容 |
 | `writeFile(path, content)` | fileOps.ts | 写入文件内容 |
@@ -608,13 +609,18 @@ Set-ItemProperty -Path "HKCU:\Software\Adobe\CSXS.12" -Name "PlayerDebugMode" -V
 ## PhotoCraft 伴生面板
 
 - `src/host/` 提供 `HostBridge`；CEP 与 PhotoCraft 共用 `src/components/**`。
-- `photocraft/core/`：`control-client.ts`（认证/队列）、`discovery.ts`、`launcher.ts`、`service.ts`、`export-engine.ts`、`staging.ts`、`presets.ts`、`text-layout.ts`。
-- `photocraft/electron/`：`main.ts`、`preload.ts`；窗口无边框/毛玻璃/贴边；单实例。
+- `photocraft/core/`：`control-client.ts`（认证/队列）、`discovery.ts`、`install-path.ts`（自动发现/手动路径）、`window-state.ts`（窗口边界恢复）、`launcher.ts`、`service.ts`、`export-engine.ts`、`staging.ts`、`presets.ts`、`text-layout.ts`。
+- `photocraft/electron/`：`main.ts`、`preload.ts`；窗口无边框/圆角，Windows 透明背景，首次靠右、之后恢复位置大小；单实例。
 - `src/index.photocraft.html` 与 CEP 的 `index.html` 共用 `bundle.js`；Craft 路径由 preload 的 `__PHOTOCRAFT_PATHS__` 注入。
 - 导出 API：`file.new`、`layer.copyToDocument`、`image.trim`、`image.canvasSize`、`layer.translate`、`app.save`、`file.close {save:"discard"}`、`document.activate`。
-- 预设存储 `userData/presets/default.json`；D5 导入按钮在设置抽屉；CEP 路径不变。
+- 预设存储 `userData/presets/default.json`；两种面板在预设标题右侧提供导入/导出 JSON，CEP 同名合并，PhotoCraft 可选合并/替换；CEP 路径不变，设置抽屉不重复提供入口。
 - 命令：`npm run build`（编译，不生成 .app）、`build:photocraft:app`（只重建 release/.app）、`package:photocraft`（app/zip/dmg/pkg）、`package:photocraft:debug`、`dev:photocraft`、`test:photocraft`、`probe:photocraft`、`verify:photocraft-pkg`。
+- Windows 产物：ZIP 便携版 + NSIS 安装版；不再生成自解压 portable EXE。`package:photocraft:nsis` 仅打安装包。
 - macOS 产物：pkg 安装到 `/Applications`（需要管理员授权）；dmg 拖入 Applications；zip 便携。DMG/pkg/zip 共用 userData 预设，卸载不删预设。DMG 无 receipt，卸载直接删 App。
 - 打包：App 内部符号链接必须相对化并 `cpSync(..., { verbatimSymlinks: true })`，否则 DMG/pkg 安装后缺 Electron Framework；pkg 使用 `BundleIsRelocatable=false`。
 - Dock：`ensureDockIcon()` 在 ready / activate / window show / focus / second-instance 保证 `regular` + `app.dock.show()`；`Cmd+W` 不退出 App。
 - 文字导出：复制后对可见副本 `recenterLayer`，防止 trim/resetCanvas 漂移；空 trim 跳过。
+
+- 窗口默认宽度 368 DIP（两列预设），最小 75×75 DIP；`userData/window-state.json` 保存位置、大小和置顶，已移除贴边/浮动模式。设置打开时关闭标题栏 drag 区域，覆盖层显式 no-drag，避免关闭按钮上半部失效。
+- 安装路径：优先读取 `userData/photocraft-install.json`；Windows 查运行进程、注册表、独立安装/ArtCraft 常见目录及本地盘，查询缓存 30 秒。未找到时可手动选 PhotoCraft.exe；macOS 可选 PhotoCraft.app，解析其 Contents/MacOS/PhotoCraft。
+- Windows 本机工作区带 Low 完整性标签，验证产物应复制到工作区外或从 ZIP 在外部重新解压；不要删除工作区安全标签或以关闭沙箱作为修复。构建兼容层见 `scripts/electron-builder-win-env.cjs`，细节见 `docs/photocraft-dev.md`。

@@ -5,17 +5,18 @@
  * 用法：
  *   node scripts/photocraft-probe.mjs [port] [tokenFile]
  *
- * 默认连接 127.0.0.1:7878 与 /tmp/pc-probe/control.token。
+ * 默认连接 127.0.0.1:7878，token 位于系统临时目录的 pc-probe/control.token。
  * 只做读操作和临时文档；结束会关闭自己创建的文档，不碰用户文档。
  */
 import net from "node:net";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
+import os from "node:os";
 
 const PORT = Number(process.argv[2] || process.env.PHOTOCRAFT_CONTROL_PORT || 7878);
-const TOKEN_FILE = process.argv[3] || process.env.PHOTOCRAFT_CONTROL_TOKEN_FILE || "/tmp/pc-probe/control.token";
-const OUT_DIR = process.env.PHOTOCRAFT_PROBE_DIR || "/tmp/pc-probe";
+const OUT_DIR = process.env.PHOTOCRAFT_PROBE_DIR || path.join(os.tmpdir(), "pc-probe");
+const TOKEN_FILE = process.argv[3] || process.env.PHOTOCRAFT_CONTROL_TOKEN_FILE || path.join(OUT_DIR, "control.token");
 
 function log(...args) { console.log(...args); }
 
@@ -131,6 +132,10 @@ function short(v) {
 }
 function exists(file) { try { return fs.statSync(file).size; } catch { return 0; } }
 
+if (!fs.existsSync(TOKEN_FILE)) {
+  console.error("未找到控制 token：" + TOKEN_FILE + "\n请先启动受控 PhotoCraft，再运行 npm run probe:photocraft -- <端口> <token文件路径>。");
+  process.exit(1);
+}
 const token = fs.readFileSync(TOKEN_FILE, "utf8").trim();
 if (!/^[0-9a-f]{64}$/i.test(token)) throw new Error("token 文件不是 64 位 hex: " + TOKEN_FILE);
 

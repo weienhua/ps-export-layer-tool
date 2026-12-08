@@ -11,13 +11,14 @@ interface PhotocraftPaths {
 interface PhotocraftHostApi {
   invoke<T = any>(method: string, args?: any[]): Promise<any>;
   getState(): Promise<any>;
+  getWindowState(): Promise<{ alwaysOnTop: boolean }>;
   connect(force?: boolean): Promise<any>;
+  selectProgram(): Promise<any>;
   launch(): Promise<any>;
   pickFolder(): Promise<any>;
   importPresets(): Promise<any>;
   exportPresets(content: string): Promise<any>;
   cancelExport(): Promise<any>;
-  setWindowMode(mode: string): Promise<any>;
   setAlwaysOnTop(enabled: boolean): Promise<any>;
   minimize(): void;
   close(): void;

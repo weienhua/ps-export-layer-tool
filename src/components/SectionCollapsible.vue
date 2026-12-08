@@ -7,6 +7,7 @@
     <div class="section-header" @click="toggle">
       <span class="section-toggle-icon">▼</span>
       <div class="section-title">{{ title }}</div>
+      <div v-if="$slots.actions" class="section-actions" @click.stop><slot name="actions" /></div>
     </div>
     <div class="section-body">
       <slot />
@@ -47,10 +48,10 @@ function toggle() {
 </script>
 
 <style scoped>
+.section-actions { margin-left: auto; padding-left: 8px; }
 .section-collapsible .section-header {
   display: flex;
   align-items: center;
-  gap: 10px;
   cursor: pointer;
   user-select: none;
   padding: 2px 0;

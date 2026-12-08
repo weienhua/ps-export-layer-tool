@@ -3,7 +3,7 @@
  * 构建 PhotoCraft 伴生面板安装包
  *
  * macOS: electron-builder 出 .app → 规范化符号链接 → ditto zip / hdiutil DMG → pkgbuild/productbuild 系统域 .pkg
- * Windows: electron-builder 出 NSIS 安装包 + portable.exe
+ * Windows: 默认 ZIP + NSIS；--nsis 仅安装包；--app-only 仅生成目录
  */
 
 const { execFileSync } = require("child_process");
@@ -280,22 +280,47 @@ exit 0
 }
 
 function winBuild() {
+  const appOnly = process.argv.includes("--app-only");
+  const nsis = process.argv.includes("--nsis");
+  const targets = appOnly ? ["dir"] : (nsis ? ["nsis"] : ["zip", "nsis"]);
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  run(process.execPath, [BUILDER, "--win", "nsis", "portable", "--config", "electron-builder.photocraft.yml"], {
-    env: {
-      ...process.env,
-      CSC_IDENTITY_AUTO_DISCOVERY: "false",
-      electron_config_cache: process.env.electron_config_cache || path.join(os.tmpdir(), "electron-cache"),
-      ELECTRON_BUILDER_CACHE: process.env.ELECTRON_BUILDER_CACHE || path.join(os.tmpdir(), "electron-builder-cache"),
-    },
-  });
+  // NSIS must be able to create and execute temporary files. A private build
+  // directory avoids broken permissions/stale files in the system TEMP folder.
+  const buildTemp = fs.mkdtempSync(path.join(ROOT, ".tmp-photocraft-build-"));
+  try {
+    run(process.execPath, ["--require", path.join(__dirname, "electron-builder-win-env.cjs"),
+      BUILDER, "--win", ...targets, "--config", "electron-builder.photocraft.yml"], {
+      env: {
+        ...process.env,
+        TEMP: buildTemp,
+        TMP: buildTemp,
+        CSC_IDENTITY_AUTO_DISCOVERY: "false",
+        electron_config_cache: process.env.electron_config_cache || path.join(os.tmpdir(), "electron-cache"),
+        ELECTRON_BUILDER_CACHE: process.env.ELECTRON_BUILDER_CACHE || path.join(os.tmpdir(), "electron-builder-cache"),
+      },
+    });
+  } finally {
+    // mkdtempSync above creates this exact absolute directory inside ROOT.
+    fs.rmSync(buildTemp, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 });
+  }
   const releaseDir = path.join(ROOT, "dist-photocraft", "release");
+  if (appOnly) {
+    log("仅构建 Windows 应用目录：" + path.join(releaseDir, "win-unpacked"));
+    return;
+  }
+  const copied = [];
   for (const entry of fs.readdirSync(releaseDir)) {
-    if (/\.(exe|msi|zip)$/i.test(entry) && !entry.endsWith(".blockmap")) {
+    const expected = nsis ? /-Setup\.exe$/i : /(-Setup\.exe|\.zip)$/i;
+    if (entry.startsWith(`PhotoCraft-LayerTool-${VERSION}-win-`) && expected.test(entry)) {
       fs.copyFileSync(path.join(releaseDir, entry), path.join(OUT_DIR, entry));
+      copied.push(entry);
     }
   }
-  log("Windows 产物：" + fs.readdirSync(OUT_DIR).join(", "));
+  if (!copied.length) throw new Error("未找到本次 Windows 打包产物");
+  log("Windows 产物：" + copied.join(", "));
+  if (!nsis) {
+    log("请将 ZIP 解压到项目目录之外；安装包也请复制到项目目录之外再运行，避免继承工作区 Low 标签。");
+  }
 }
 
 function main() {

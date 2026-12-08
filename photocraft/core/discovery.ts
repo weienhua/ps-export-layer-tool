@@ -111,30 +111,7 @@ export function isPhotoCraftRunning(): boolean | null {
   }
 }
 
-export function findInstallPath(): string | null {
-  const candidates: string[] = [];
-  if (process.platform === "darwin") {
-    candidates.push(
-      "/Applications/PhotoCraft.app/Contents/MacOS/PhotoCraft",
-      path.join(os.homedir(), "Applications", "PhotoCraft.app", "Contents", "MacOS", "PhotoCraft")
-    );
-  } else if (process.platform === "win32") {
-    const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-    const programFiles = process.env.ProgramFiles || "C:\\Program Files";
-    candidates.push(
-      path.join(local, "Programs", "ArtCraft", "PhotoCraft", "PhotoCraft.exe"),
-      path.join(local, "Programs", "ArtCraft", "PhotoCraft", "photocraft.exe"),
-      path.join(programFiles, "ArtCraft", "PhotoCraft", "PhotoCraft.exe"),
-      path.join(programFiles, "ArtCraft", "PhotoCraft", "photocraft.exe")
-    );
-  }
-  for (const candidate of candidates) {
-    try {
-      if (fs.existsSync(candidate)) return candidate;
-    } catch { /* ignore */ }
-  }
-  return null;
-}
+export { findInstallPath } from "./install-path";
 
 /**
  * 读取 config.toml 的 integrations.connectAgents，用于解释“运行中但未受控”。

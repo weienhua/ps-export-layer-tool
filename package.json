@@ -22,6 +22,7 @@
     "dev:photocraft": "concurrently -k -n panel,main,app \"npm run dev:panel\" \"tsc -w -p tsconfig.photocraft.json\" \"wait-on dist/index.photocraft.html dist-photocraft/photocraft/electron/main.js && electron .\"",
     "package:cep": "npm run build:jsx:prod && npm run build:panel:prod && node scripts/build-installer.js",
     "package:photocraft": "npm run build:panel:prod && npm run build:photocraft:main && node scripts/build-photocraft.js",
+    "package:photocraft:nsis": "npm run package:photocraft -- --nsis",
     "build:photocraft:app": "npm run build:panel:prod && npm run build:photocraft:main && node scripts/build-photocraft.js --app-only",
     "package:photocraft:debug": "node scripts/package-photocraft-debug.js",
     "test:photocraft": "tsx --test test/photocraft/*.test.ts",

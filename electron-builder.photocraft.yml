@@ -27,9 +27,10 @@ mac:
   darkModeSupport: true
 win:
   icon: icon.png
+  artifactName: PhotoCraft-LayerTool-${version}-win-${arch}.${ext}
   target:
+    - zip
     - nsis
-    - portable
 nsis:
   artifactName: PhotoCraft-LayerTool-${version}-win-${arch}-Setup.${ext}
   oneClick: false
@@ -39,5 +40,3 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: PhotoCraft 图层导出工具
   uninstallDisplayName: PhotoCraft 图层导出工具
-portable:
-  artifactName: PhotoCraft-LayerTool-${version}-win-${arch}-portable.${ext}

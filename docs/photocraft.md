@@ -7,7 +7,15 @@
 | 平台 | 安装包 | 便携版 |
 |---|---|---|
 | macOS | `PhotoCraft-LayerTool-<ver>-mac-universal.pkg`（安装到 `/Applications`，需要管理员授权）或 `.dmg`（拖入 Applications，无需安装器） | `PhotoCraft-LayerTool-<ver>-mac-universal.zip` |
-| Windows | `PhotoCraft-LayerTool-<ver>-win-x64-Setup.exe` | `PhotoCraft-LayerTool-<ver>-win-x64-portable.exe` |
+| Windows | NSIS：`PhotoCraft-LayerTool-<ver>-win-x64-Setup.exe` | ZIP：`PhotoCraft-LayerTool-<ver>-win-x64.zip` |
+
+Windows 推荐把 ZIP **完整解压**到可写目录，再打开其中的 `PhotoCraft Layer Export.exe`，不要直接在压缩包内启动或只复制 EXE。ZIP 包不经过 NSIS，也不需要启动时向系统 TEMP 自解压。
+
+**请解压到项目目录之外**，例如桌面的 `PhotoCraft-LayerTool-1.4.0` 文件夹。受 Windows 开发工具沙箱管理的工作区可能带有 `Mandatory Label\Low Mandatory Level`；其中新建的 EXE 会继承低完整性标签，双击后可能无法写入正常 TEMP，或在 Electron 初始化时退出 `0x80000003`。本机已验证：同一份 ZIP 在工作区内解压会失败，在工作区外重新解压可保持默认沙箱正常启动。不要仅移动原解压目录，应从 ZIP 重新解压，以继承新目录的权限；无需关闭沙箱、关闭 Defender 或重置整个工作区权限。
+
+若出现“Windows 已保护你的电脑 / 发布者未知”，这是 SmartScreen 提示：当前包没有 Windows Authenticode 签名。仅在确认文件来自本项目构建时选择“更多信息 → 仍要运行”。正式分发需要配置受信任的代码签名，签名本身也不保证新文件立即获得 SmartScreen 信誉。此提示与上面的启动失败是两个独立问题。
+
+`npm run package` / `npm run package:photocraft` 在 Windows 同时生成 ZIP 便携版和 NSIS 安装版，按需选用。`npm run package:photocraft:nsis` 仅生成安装版；不再生成 NSIS 单文件自解压便携版。安装程序也应复制到工作区外再运行：工作区内的 Low 完整性标签可能使 NSIS 无法写入系统 TEMP，出现 `Error writing temporary file`。构建阶段设置 TEMP 不能改变用户双击时的环境。旧 EXE 不会自动删除，不要把旧文件误认为本次新产物。
 
 未签名时 Gatekeeper / SmartScreen 会提示：macOS 可右键「打开」或 `xattr -dr com.apple.quarantine`；Windows 选择「更多信息 → 仍要运行」。有证书时可通过 `MACOS_INSTALLER_IDENTITY` / 代码签名消除。
 
@@ -18,9 +26,11 @@
 1. 双击面板。
 2. 面板每 2 秒检测 PhotoCraft：
    - 绿色：已连接，自动读取当前文档/选区。
-   - 黄色「已运行，但 AI 代理未开启」：在 PhotoCraft 中打开 `Edit › Preferences › AI Integrations`，开启让 AI 代理使用 Craft 应用，或直接点面板的「启动 PhotoCraft」。
+   - 黄色「已运行，但 AI 代理未开启」：在 PhotoCraft 中打开 `Edit › Preferences › AI Integrations`，开启让 AI 代理使用 Craft 应用；或先保存文档并关闭 PhotoCraft，再通过面板启动。
    - 灰色「未运行」：点「启动 PhotoCraft」，面板会带控制参数启动一个受控实例。
 3. 启动按钮只在 PhotoCraft 未运行时出现；已运行但未受控时不会自动杀进程，避免丢失未保存内容。
+
+Windows 启动路径优先采用手动保存的路径，再检查正在运行的 PhotoCraft 进程、注册表 App Paths / 卸载记录，以及当前用户、Program Files、本地磁盘（含 D 盘）的 PhotoCraft / ArtCraft 常见目录。不会递归扫描整个磁盘；任意自定义目录若没有注册记录，点击「选择 PhotoCraft 程序…」选择 `PhotoCraft.exe`。路径存于应用数据目录 `photocraft-install.json`，下次打开继续使用，失效时回退自动检测。macOS 可选择 `PhotoCraft.app`，默认仍检查系统和用户的 Applications 目录。连接已运行实例仍支持读取 `agent-connection.json`，与安装目录无关。
 
 启动参数：
 
@@ -116,12 +126,13 @@ open "dist-photocraft/release/mac-universal/PhotoCraft Layer Export.app"
   - Windows `%APPDATA%\PhotoCraft Layer Export\presets\default.json`
 - 首次启动从内置 22 个预设复制；之后**升级/覆盖安装不会覆盖**。
 - 原子写入 + `default.json.bak`；文件损坏时自动回退备份。
-- 设置抽屉 →「导入 CEP 预设」可从 CEP 版 `dist/lib/presets/default.json` 导入（合并或替换），也可导出 JSON 备份。
+- CEP 和 PhotoCraft 的「预设」标题右侧均提供「导出预设」「导入预设」，共用 JSON 数组格式，可以双向交换。CEP 导入合并并覆盖同名预设；PhotoCraft 可选择合并或替换。设置抽屉不再重复提供预设操作。
 
 ## 窗口
 
-- 无边框、圆角、毛玻璃，主题跟随 PhotoCraft 的 `ui.inspect.theme`。
-- 默认贴当前显示器右缘；可在设置中切换「贴边 / 浮动」、置顶；顶部名称/连接状态/设置/置顶固定为导航栏。
+- 无边框、四角圆角，主题跟随 PhotoCraft 的 `ui.inspect.theme`。Windows 使用透明窗口背景和统一圆角裁切，避免原生 Acrylic 在边角露出白色。
+- 首次启动宽度 368 DIP（能显示两列预设），贴主显示器右缘；最小尺寸独立设为 75×75 DIP（约半张预设卡片宽），允许缩到一列。设置中只保留置顶开关，位置直接拖动调整；顶部名称/连接状态/设置/置顶固定为导航栏。
+- 关闭后记住位置、大小及置顶状态，存于应用数据目录的 `window-state.json`。移除显示器后会把窗口移回可用屏幕范围；重新打开不会强制覆盖已保存位置。
 - 打包版使用常规 App 激活策略：`Cmd+W` 关闭窗口后 Dock 图标保留，点 Dock 图标重新打开窗口后图标仍显示。开发命令 `npm run dev:photocraft` 运行的是 Electron 宿主，Dock 显示 Electron 默认图标，这是开发模式差异。
 - 不提供托盘/全局快捷键/开机启动。
 

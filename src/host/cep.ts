@@ -18,20 +18,38 @@ import type { DocumentInfo, HostBridge, PSResult } from "./types";
 
 export class CepHostBridge implements HostBridge {
   readonly kind = "ps" as const;
+  async importPresets(): ReturnType<HostBridge["importPresets"]> {
+    const selected = await this.evalScript<{ path: string }>("$.HostScript.selectPresetFile(false)", true);
+    if (!selected.success || !selected.data) return { success: false, error: selected.error };
+    const result = await this.readFile(selected.data.path);
+    if (!result.success) return { success: false, error: result.error };
+    try {
+      const presets = typeof result.data === "string" ? JSON.parse(result.data.replace(/^\uFEFF/, "")) : result.data;
+      if (!Array.isArray(presets)) throw new Error("预设文件格式无效");
+      return { success: true, data: { presets, mode: "merge" } };
+    } catch { return { success: false, error: "预设文件格式无效" }; }
+  }
+
+  async exportPresets(content: string): ReturnType<HostBridge["exportPresets"]> {
+    const selected = await this.evalScript<{ path: string }>("$.HostScript.selectPresetFile(true)", true);
+    if (!selected.success || !selected.data) return { success: false, error: selected.error };
+    const result = await this.writeFile(selected.data.path, content);
+    return { success: result.success, error: result.error, data: selected.data };
+  }
   private csInterface: CSInterface;
 
   constructor() {
     this.csInterface = new (window as any).CSInterface();
   }
 
-  private evalScript<T>(script: string): Promise<PSResult<T>> {
+  private evalScript<T>(script: string, waitForDialog = false): Promise<PSResult<T>> {
     const startTime = Date.now();
     logComm("send", { script, timestamp: startTime });
 
     return new Promise((resolve) => {
       let resolved = false;
       const timeoutId = window.setTimeout(function () {
-        if (!resolved) {
+        if (!resolved && !waitForDialog) {
           resolved = true;
           const error = "Host script timeout (no response within 20s)";
           logComm("error", { script, error, duration: 20000, timestamp: Date.now() });
@@ -41,7 +59,7 @@ export class CepHostBridge implements HostBridge {
 
       this.csInterface.evalScript(
         script,
-        function (result: any) {
+        function (this: CepHostBridge, result: any) {
           if (resolved) return;
           resolved = true;
           window.clearTimeout(timeoutId);
@@ -67,7 +85,7 @@ export class CepHostBridge implements HostBridge {
       return { success: false, noDocument: true, error: "No document is currently open" };
     }
     if (result === "__CANCEL__") {
-      return { success: false, error: "User cancelled the operation" };
+      return { success: false, error: "用户取消" };
     }
     if (result === "__OK__") {
       return { success: true };

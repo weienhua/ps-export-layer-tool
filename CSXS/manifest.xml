@@ -31,11 +31,11 @@
           <Geometry>
             <Size>
               <Height>400</Height>
-              <Width>300</Width>
+              <Width>368</Width>
             </Size>
             <MinSize>
-              <Height>200</Height>
-              <Width>200</Width>
+              <Height>75</Height>
+              <Width>75</Width>
             </MinSize>
             <MaxSize>
               <Height>1000</Height>

@@ -1,5 +1,5 @@
 <template>
-  <div ref="containerRef" class="container" :class="{ 'photocraft-app': isPhotocraft }" @click="handleContainerClick">
+  <div ref="containerRef" class="container" :class="{ 'photocraft-app': isPhotocraft, 'settings-open': settingsOpen }" @click="handleContainerClick">
     <div v-if="isPhotocraft" ref="pcTopRef" class="pc-top">
       <TitleBar
         :state="hostState"
@@ -13,6 +13,7 @@
         @launch="launchPhotocraft"
         @retry="retryConnect"
         @settings="settingsOpen = true"
+        @select-program="selectProgram"
       />
     </div>
 
@@ -41,16 +42,13 @@
       v-if="isPhotocraft"
       :open="settingsOpen"
       :state="hostState"
-      :mode="windowMode"
       :pinned="pinned"
       :paths="hostPaths"
       @close="settingsOpen = false"
       @retry="retryConnect"
       @launch="launchPhotocraft"
-      @mode="setWindowMode"
+      @select-program="selectProgram"
       @toggle-pin="togglePin"
-      @import-presets="importPresets"
-      @export-presets="exportPresets"
     />
 
     <Toast ref="toastRef" />
@@ -86,7 +84,6 @@ const hostState = ref<any>({ status: "disconnected", message: "正在检测 Phot
 const settingsOpen = ref(false);
 const launching = ref(false);
 const pinned = ref(getSetting("photocraftPinned", true));
-const windowMode = ref(getSetting("photocraftWindowMode", "dock"));
 
 watch(activeTab, function (val) { setSetting("activeTab", val); });
 
@@ -169,22 +166,13 @@ function togglePin() {
   if (host) host.setAlwaysOnTop(pinned.value);
 }
 
-function setWindowMode(mode: string) {
-  windowMode.value = mode;
-  setSetting("photocraftWindowMode", mode);
-  if (host) host.setWindowMode(mode);
-}
-
-async function importPresets() {
-  const result = await useExportPreset().importFromCep();
-  if (result.success) showToast("已导入 " + (result.imported || 0) + " 个预设");
-  else if (result.error !== "用户取消") showToast(result.error || "导入失败", true);
-}
-
-async function exportPresets() {
-  const result = await useExportPreset().exportToFile();
-  if (result.success) showToast("预设已导出");
-  else if (result.error !== "用户取消") showToast(result.error || "导出失败", true);
+async function selectProgram() {
+  if (!host) return;
+  try {
+    const result = await host.selectProgram();
+    if (result.success) { await refreshState(); showToast("PhotoCraft 路径已保存"); }
+    else if (result.error !== "用户取消") showToast(result.error || "选择失败", true);
+  } catch (e) { showToast(String(e), true); }
 }
 
 onMounted(async () => {
@@ -211,8 +199,8 @@ onMounted(async () => {
       hostState.value = state;
       applyTheme(state);
     });
-    host.setAlwaysOnTop(pinned.value);
-    host.setWindowMode(windowMode.value);
+    const savedWindow = await host.getWindowState();
+    pinned.value = savedWindow.alwaysOnTop;
     await useExportPreset().load();
     await refreshState();
     // 自动尝试连接已发布/已保存的连接；未运行只显示启动按钮

@@ -18,6 +18,8 @@ import { PhotocraftHostBridge } from "./photocraft";
 import type { DocumentInfo, HostBridge, PSResult } from "./types";
 
 class DevHostBridge implements HostBridge {
+  importPresets(): ReturnType<HostBridge["importPresets"]> { return this.fail(); }
+  exportPresets(_content: string): ReturnType<HostBridge["exportPresets"]> { return this.fail(); }
   readonly kind = "ps" as const;
 
   private fail<T>(): Promise<PSResult<T>> {

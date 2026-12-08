@@ -229,7 +229,7 @@ async function bridgeAlive() {
 
 function hasJsxrun() {
   try {
-    execFileSync("which", ["jsxrun"], { stdio: "ignore" });
+    execFileSync(process.platform === "win32" ? "where.exe" : "which", ["jsxrun"], { stdio: "ignore" });
     return true;
   } catch (e) {
     return false;
@@ -241,6 +241,9 @@ async function pickRunner(requested) {
   if (requested !== "auto") return requested;
   if (await bridgeAlive()) return "bridge";
   if (hasJsxrun()) return "jsxrun";
+  if (process.platform !== "darwin") {
+    throw new Error("未找到 Photoshop 驱动：请开启 " + BRIDGE_ENDPOINT + " 桥接服务，或安装 jsxrun；osascript 仅支持 macOS");
+  }
   return "osascript";
 }
 
@@ -613,14 +616,18 @@ async function main() {
     } catch (e) {
       console.error("\n运行失败: " + (e.message || e));
       if (opts.via === "osascript" || (await bridgeAlive()) === false) {
-        console.error(
-          "\nPS 驱动不可用时的自检：\n" +
-            "  - bridge: 需要把 ps-llm/photoshop-manipulate-bridge 的 dist 软链到\n" +
-            "    ~/Library/Application Support/Adobe/Adobe Photoshop <版本>/Plug-ins/Generator/，\n" +
-            "    并在 Photoshop 里重启 Generator（偏好设置 → 插件 → 取消勾选再勾选「启用 Generator」）或重启 PS；\n" +
-            "  - osascript: 部分 PS 版本的 do javascript 会返回 -10004 权限违例，请改用 bridge；\n" +
-            "  - 或者手动执行：Photoshop → 文件 > 脚本 > 浏览，选择临时目录里的 driver_*.jsx。"
-        );
+        if (process.platform === "win32") {
+          console.error("Windows 请先启动 Photoshop 的 Generator 桥接服务（" + BRIDGE_ENDPOINT + "），再使用 --via=bridge；也可直接传入已有导出目录进行像素分析。");
+        } else {
+          console.error(
+            "\nPS 驱动不可用时的自检：\n" +
+              "  - bridge: 需要把 ps-llm/photoshop-manipulate-bridge 的 dist 软链到\n" +
+              "    ~/Library/Application Support/Adobe/Adobe Photoshop <版本>/Plug-ins/Generator/，\n" +
+              "    并在 Photoshop 里重启 Generator（偏好设置 → 插件 → 取消勾选再勾选「启用 Generator」）或重启 PS；\n" +
+              "  - osascript: 部分 PS 版本的 do javascript 会返回 -10004 权限违例，请改用 bridge；\n" +
+              "  - 或者手动执行：Photoshop → 文件 > 脚本 > 浏览，选择临时目录里的 driver_*.jsx。"
+          );
+        }
       }
       return 1;
     }

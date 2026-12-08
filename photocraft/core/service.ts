@@ -201,12 +201,13 @@ export class PhotocraftService {
           /* 继续判断运行状态 */
         }
       }
-      const installed = !!findInstallPath();
-      if (!installed) {
-        this.setState({ status: "not-installed", message: "未找到 PhotoCraft，请先安装 PhotoCraft 0.24+" });
+      const executablePath = findInstallPath(this.userData);
+      this.setState({ executablePath: executablePath || undefined });
+      const running = isPhotoCraftRunning();
+      if (!executablePath && !running) {
+        this.setState({ status: "not-installed", message: "未找到 PhotoCraft，请选择已安装的 PhotoCraft 程序" });
         return this.state;
       }
-      const running = isPhotoCraftRunning();
       if (running) {
         const agents = readAgentsEnabled();
         this.setState({

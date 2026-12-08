@@ -16,7 +16,7 @@ npm run dev                # 同时启动面板 + 宿主 watch（concurrently）
 npm run dev:panel          # 仅面板 watch 模式
 npm run dev:jsx            # 仅宿主 watch 模式
 npm run clean              # rimraf dist dist-photocraft installer .zip-temp .installer-temp
-npm run package            # 生产构建 + CEP/PhotoCraft 安装包（mac pkg/dmg/zip；Windows NSIS/portable）到 installer/
+npm run package            # 生产构建 + CEP/PhotoCraft 安装包（mac pkg/dmg/zip；Windows ZIP/NSIS）到 installer/
 npm run verify:export      # 导出像素校验（画布尺寸 / 内容包围盒 / 四周留白）
 npm run verify:text-alignment  # 对齐基准回归环（--run / --run --matrix 四组合 / 直接分析导出目录）
 npm run verify:macos-pkg   # macOS .pkg 校验（结构断言 + 假 HOME 行为演练，不需要 root）
@@ -56,6 +56,7 @@ $.HostScript = {
   getTextLayerInfo,     // 选中文本图层字体/颜色/样式
   measureCharacters,    // 测量字符宽高（items 数组）
   batchExport,          // 文字批量导出（items 数组，name fallback 到 sanitize）
+  selectPresetFile,     // 预设 JSON 打开/保存对话框
   selectFolderDialog,   // 文件夹选择对话框
   readFile,             // 读取文件内容
   writeFile,            // 写入文件内容
@@ -112,7 +113,7 @@ $.HostScript = {
 
 所有 PS 通信必须经过 `PSBridge`，禁止直接在组件中调用 `CSInterface`。
 
-`parseResult` 自动处理返回值：`__ERROR__:` → 错误、`__NO_DOCUMENT__` → 无文档、`__OK__` → 空成功、`__CANCEL__` → 取消、JSON/其他 → 数据。`evalScript` 有 10 秒超时保护。
+`parseResult` 自动处理返回值：`__ERROR__:` → 错误、`__NO_DOCUMENT__` → 无文档、`__OK__` → 空成功、`__CANCEL__` → 取消、JSON/其他 → 数据。`evalScript` 普通调用有 20 秒超时保护；预设文件选择对话框等待用户操作，不受此超时限制。
 
 ## Vue 组件约定
 
@@ -169,14 +170,18 @@ $.HostScript = {
 - 同一套 Vue 面板通过 `src/bridge.ts` 的 `HostBridge` 门面选择宿主：
   - `src/host/cep.ts` → `CSInterface.evalScript` → `$.HostScript`
   - `src/host/photocraft.ts` → preload IPC → `photocraft/electron/main.ts`
-- Photocraft 核心在 `photocraft/core/**`（纯 Node/TS，不 import Electron）：控制通道认证/发现/启动、导出引擎、暂存、预设。
+- Photocraft 核心在 `photocraft/core/**`（纯 Node/TS，不 import Electron）：控制通道认证/发现/启动、导出引擎、暂存、预设；`install-path.ts` 负责安装路径发现/持久化，`window-state.ts` 负责窗口边界恢复。
 - 控制协议：127.0.0.1 JSON Lines；challenge auth（HMAC-SHA256）；`engine.execute` 执行引擎命令；`app.save` 写 automation write root。
 - 导出统一走工作文档 + `image.trim` + `image.canvasSize` + `layer.translate` + `app.save`；`image.trim` 的框与副本图层表面框取并集，避免抗锯齿边缘被裁。
 - `layer.exportAs` / `layer.quickExportAsPng` / `file.export.layersToFiles` 在控制通道被拒绝（ambient path），不要依赖。
-- 预设：`userData/presets/default.json`，首次种子、原子写、`.bak`、支持从 CEP 导入。
+- 预设：`userData/presets/default.json`，首次种子、原子写、`.bak`；预设标题右侧导入/导出 JSON，CEP 与 PhotoCraft 双向兼容（CEP 同名合并，PhotoCraft 可选合并/替换），设置页不再重复提供入口。
 - 面板构建：`src/index.html`（CEP）与 `src/index.photocraft.html`（Electron）共用 `bundle.js`。
 - 命令：`build` / `package` / `clean` / `release` 均包含 Photocraft；另有 `build:photocraft`、`build:photocraft:app`（只重建 release/.app，不生成安装包）、`package:photocraft`（app/zip/dmg/pkg）、`package:photocraft:debug`、`dev:photocraft`、`test:photocraft`、`probe:photocraft`。
-- macOS 打包：electron-builder `--mac dir --universal` → 规范化 App 内部符号链接（相对路径）→ zip / hdiutil DMG → `pkgbuild`/`productbuild` 系统域 pkg；`copyDir` 必须用 `verbatimSymlinks: true`，否则 Node 会把相对链接解析成构建目录的绝对链接，安装后缺 Electron Framework。Windows：NSIS + portable。
+- macOS 打包：electron-builder `--mac dir --universal` → 规范化 App 内部符号链接（相对路径）→ zip / hdiutil DMG → `pkgbuild`/`productbuild` 系统域 pkg；`copyDir` 必须用 `verbatimSymlinks: true`，否则 Node 会把相对链接解析成构建目录的绝对链接，安装后缺 Electron Framework。Windows：ZIP 便携版 + NSIS 安装版；不再生成自解压 portable EXE。`package:photocraft:nsis` 仅打安装包。
 - Dock：`ensureDockIcon()` 在 ready / activate / window show / focus / second-instance 重新设置 `regular` + `app.dock.show()`；`Cmd+W` 关闭窗口不退出 App。
 - 文字导出：每项复制后对可见副本 `recenterLayer`，防止 `image.trim`/`resetCanvas` 漂移；`nothing to trim to` 按空内容跳过。
 - 测试：`npm run test:photocraft` 无需 PhotoCraft；真实联调用 `scripts/photocraft-probe.mjs`。
+
+- 窗口默认宽度 368 DIP（两列预设），最小 75×75 DIP；`userData/window-state.json` 保存位置、大小和置顶，已移除贴边/浮动模式。设置打开时关闭标题栏 drag 区域，覆盖层显式 no-drag，避免关闭按钮上半部失效。
+- 安装路径：优先读取 `userData/photocraft-install.json`；Windows 查运行进程、注册表、独立安装/ArtCraft 常见目录及本地盘，查询缓存 30 秒。未找到时可手动选 PhotoCraft.exe；macOS 可选 PhotoCraft.app，解析其 Contents/MacOS/PhotoCraft。
+- Windows 本机工作区带 Low 完整性标签，验证产物应复制到工作区外或从 ZIP 在外部重新解压；不要删除工作区安全标签或以关闭沙箱作为修复。构建兼容层见 `scripts/electron-builder-win-env.cjs`，细节见 `docs/photocraft-dev.md`。

@@ -6,10 +6,10 @@ Photoshop CEP 面板插件，用于快速导出 PS 文档中的图层资源。�
 
 同一套 Vue 面板也提供 PhotoCraft 版：独立 Electron 桌面 App，通过 PhotoCraft 官方控制通道操作当前文档。三个导出 Tab、预设、对齐算法与 CEP 版一致。
 
-- 自动检测/连接 PhotoCraft；未运行时可在面板里一键启动受控实例。
-- macOS 安装包 `pkg`（安装到 `/Applications`，需要管理员授权）/ `.dmg`（拖入 Applications）/ zip 便携；Windows NSIS / portable。
-- 预设存 userData，支持从 CEP 导入；构建/升级不覆盖。
-- 无边框/毛玻璃/主题跟随/贴边/置顶窗口；顶部导航固定。
+- 自动检测/连接 PhotoCraft（Windows 支持独立安装、注册表和 D 盘等常见位置）；未找到可手动选择并记住程序路径，未运行时可一键启动受控实例。
+- macOS 安装包 `pkg`（安装到 `/Applications`，需要管理员授权）/ `.dmg`（拖入 Applications）/ zip 便携；Windows ZIP 便携版 / NSIS 安装版。
+- 预设存 userData，支持与 CEP 双向导入/导出 JSON；构建/升级不覆盖。
+- 无边框/圆角/主题跟随/置顶窗口；首次靠右，之后记住位置大小，顶部导航固定。
 - 使用说明见 [docs/photocraft.md](docs/photocraft.md)，开发说明见 [docs/photocraft-dev.md](docs/photocraft-dev.md)。
 
 ```bash

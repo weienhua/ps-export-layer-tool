@@ -73,6 +73,7 @@ function windowAction(action: string) {
   padding-left: 76px;
 }
 
+
 .titlebar-drag {
   display: flex;
   align-items: center;

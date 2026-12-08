@@ -3,8 +3,10 @@
     <div class="conn-text">
       <div class="conn-title">{{ title }}</div>
       <div class="conn-message">{{ state.message }}</div>
+      <div v-if="status === 'uncontrolled'" class="conn-message">请先保存文档并关闭 PhotoCraft，再通过面板启动。</div>
     </div>
     <div class="conn-actions">
+      <button v-if="status === 'not-installed'" class="btn btn-sm btn-primary" :disabled="busy" @click="$emit('select-program')">选择 PhotoCraft 程序…</button>
       <button v-if="canLaunch" class="btn btn-sm btn-primary" :disabled="busy" @click="$emit('launch')">
         {{ busy ? "启动中…" : "启动 PhotoCraft" }}
       </button>
@@ -23,6 +25,7 @@ const props = defineProps<{
 }>();
 
 defineEmits<{
+  (e: "select-program"): void;
   (e: "launch"): void;
   (e: "retry"): void;
   (e: "settings"): void;

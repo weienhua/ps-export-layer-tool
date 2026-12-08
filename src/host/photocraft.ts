@@ -17,6 +17,8 @@ import { logComm } from "./log";
 import type { DocumentInfo, HostBridge, PSResult } from "./types";
 
 interface PhotocraftPreloadHost {
+  importPresets: HostBridge["importPresets"];
+  exportPresets: HostBridge["exportPresets"];
   invoke<T>(method: string, args?: any[]): Promise<PSResult<T>>;
 }
 
@@ -29,6 +31,8 @@ function getHost(): PhotocraftPreloadHost {
 }
 
 export class PhotocraftHostBridge implements HostBridge {
+  importPresets() { return getHost().importPresets(); }
+  exportPresets(content: string) { return getHost().exportPresets(content); }
   readonly kind = "photocraft" as const;
 
   /**
