@@ -88,7 +88,7 @@ function findApp(dir) {
 function macBuild() {
   const releaseDir = path.join(ROOT, "dist-photocraft", "release");
   fs.rmSync(releaseDir, { recursive: true, force: true });
-  run(process.execPath, [BUILDER, "--mac", "dir", "--universal", "--config", "electron-builder.photocraft.yml"], {
+  run(process.execPath, [BUILDER, "--mac", "dir", "--universal", "--publish", "never", "--config", "electron-builder.photocraft.yml"], {
     env: {
       ...process.env,
       CSC_IDENTITY_AUTO_DISCOVERY: "false",
@@ -289,7 +289,7 @@ function winBuild() {
   const buildTemp = fs.mkdtempSync(path.join(ROOT, ".tmp-photocraft-build-"));
   try {
     run(process.execPath, ["--require", path.join(__dirname, "electron-builder-win-env.cjs"),
-      BUILDER, "--win", ...targets, "--config", "electron-builder.photocraft.yml"], {
+      BUILDER, "--win", ...targets, "--publish", "never", "--config", "electron-builder.photocraft.yml"], {
       env: {
         ...process.env,
         TEMP: buildTemp,

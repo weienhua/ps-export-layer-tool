@@ -91,6 +91,8 @@ Windows：默认 electron-builder ZIP（完整解压后运行）+ NSIS 安装包
 
 Windows 打包在项目内创建独立的 `.tmp-photocraft-build-*` 临时目录，结束后清理，避免系统 TEMP 无法供 NSIS 写入临时文件。`scripts/electron-builder-win-env.cjs` 仅在 Windows 打包子进程中预加载，修正 electron-builder 26.18 的 NSIS 调用丢失父进程环境变量的问题，保留 TEMP/TMP 与显式的 `__COMPAT_LAYER`；EXE 资源编辑遇到 `EBUSY` 且发生在 `open` 时，间隔一秒最多重试三次，其他错误直接上报。升级 electron-builder 时运行 `node --test test/windows-builder-env.test.cjs` 和 `npm run package`，确认上游修复后再移除兼容补丁。
 
+两平台调用 electron-builder 均显式 `--publish never`：标签构建时 26.18 会隐式尝试发布并要求 GH_TOKEN；实际发布由 `.github/workflows/release.yml` 的 release job 统一创建 Release 和上传，不应在 build job 重复发布。
+
 2026-12-08 窗口与双格式打包复验：`package:photocraft` 同时生成 ZIP 和 Setup.exe；工作区外 ZIP 启动与 NSIS 隔离安装、安装版启动、卸载均通过。首次两列预设在当前 150% 缩放下通过 DOM 实测；关闭前位置 `(80,100)`、尺寸 `420×700` 和关闭置顶在重启后精确恢复。四角 capturePage 像素 alpha 为 0，原生桌面合成边缘未通过截图确认。17 项 PhotoCraft 测试和 3 项打包脚本测试通过。
 
 窗口尺寸使用 DIP，系统缩放可能有 1 DIP 舍入；创建后再次设置 bounds，防止构造时的边框舍入导致每次重启尺寸增长。Windows 透明无边框窗口不提供最大化按钮，不以原生最大化状态作为其布局依据。
